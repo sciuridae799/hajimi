@@ -99,6 +99,7 @@ type sessionMeta struct {
 	Offset      int64
 }
 type sessionState struct {
+	ReplyStyle    *replyStyleState       `json:"reply_style,omitempty"`
 	Meta          map[uint64]sessionMeta `json:"meta,omitempty"`
 	ModelBackends map[string]string      `json:"model_backends,omitempty"`
 	Models        map[string]string      `json:"models,omitempty"`

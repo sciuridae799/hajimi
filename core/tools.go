@@ -141,6 +141,9 @@ func (s toolScope) definitions(claude bool) []object {
 	if !s.owner && s.directAction() && len(s.renderTurn.msg.qq.cfg.Live().Repositories) > 0 {
 		funcs = append(funcs, function{"qq_repo", "查看本聊天开放的本地仓库，query 留空列出仓库，或传 仓库ID 搜索 关键词、仓库ID 读取 路径。"})
 	}
+	if s.canEditStyle() {
+		funcs = append(funcs, function{"owner_reply_style", "主人管理长期说话风格、语气、详略、相处方式和分条节奏。按当前本人原话查看、修改、撤销或恢复默认。无参数。仅本次要求直接照做，不保存。"})
+	}
 	if s.owner && s.renderTurn != nil {
 		funcs = append(funcs, function{"render_html", "仅在用户明确要求排版出图时，将 html 离线渲染成图片并附在本轮回复。"})
 		if s.renderTurn.msg.qq != nil {
@@ -192,7 +195,7 @@ func (s toolScope) definitions(claude bool) []object {
 		} else if fn.name == "qq_mention" {
 			props["target"] = object{"type": "string"}
 			schema["required"] = []string{"target"}
-		} else if fn.name == "qq_private_lookup" || fn.name == "owner_background" || fn.name == "draw_image" || fn.name == "read_page" {
+		} else if fn.name == "owner_reply_style" || fn.name == "qq_private_lookup" || fn.name == "owner_background" || fn.name == "draw_image" || fn.name == "read_page" {
 			// 固定使用本轮输入，禁止模型另选任务、目的地或网址。
 		} else if fn.name == "owner_document" {
 			props["filename"] = object{"type": "string", "description": "逐字摘取主人指定的完整文件名，不能包含动词或路径。"}
@@ -299,6 +302,8 @@ func (s toolScope) call(name string, args json.RawMessage) string {
 		s.public.privateRead = true
 	}
 	switch name {
+	case "owner_reply_style":
+		return s.editStyle(args)
 	case "qq_memory_setting", "qq_mention", "qq_private_lookup":
 		return s.qqAction(name, args)
 	case "owner_background", "owner_document", "draw_image", "read_page":

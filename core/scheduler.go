@@ -529,13 +529,11 @@ func (s *scheduler) launch(t *turn) {
 			if model.driver == nil {
 				banter += cfg.chatSkills(t.msg)
 			}
-			if t.msg.profile.Short && !t.msg.proactive {
-				banter += "\n[短气泡特判：用 [[split]] 分隔，每条尽量 15~32 字，只讲一个小意思。]\n"
-			}
 			prompt = banter + prompt
 		} else if model.driver == nil && t.msg.Channel == "qq" {
 			system += cfg.chatSkills(t.msg)
 		}
+		system += t.msg.replyStylePrompt()
 		// 只给本轮普通 QQ 对话补充公开背景，不改用户原文、工具权限或历史。
 		if t.cmd.Kind == Ask || t.cmd.Kind == QueueAsk {
 			hint, background := cfg.dailyBackground(t.msg, time.Now())

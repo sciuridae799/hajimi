@@ -141,6 +141,12 @@ func (m *modelClient) askChecked(ctx context.Context, system string, messages []
 		if tools.renderTurn != nil && m.scopedTools() {
 			tools.decision = m
 		}
+		if tools.canEditStyle() {
+			system += "\n这是主人本人的好友私聊。主人希望调整你平时怎么说话，或查看、撤销、重置说话偏好时，必须调用 owner_reply_style，由工具核对原话和实际保存状态。风格操作有独立记录，不进入普通聊天历史，即使你看不到上次操作也必须调用，不能根据历史推测。未指定范围默认全局。只限本次的要求当轮照做。"
+			if st := tools.renderTurn.msg.qq.chat.sessions.replyStyle(); st != nil && st.CanUndo {
+				system += "系统确认当前有一次可撤销的风格调整。"
+			}
+		}
 		tools.declared = make(map[string]bool)
 		tools.schemas = make(map[string]object)
 		tools.readResults = make(map[string]string)
@@ -156,6 +162,9 @@ func (m *modelClient) askChecked(ctx context.Context, system string, messages []
 			tools.qq.client = m
 		}
 		answer, err := m.driver.run(ctx, m.config.Model, system, messages, tools)
+		if t := tools.renderTurn; t != nil && t.actions.intent == "owner_reply_style" {
+			return t.actions.setting, nil
+		}
 		if err == nil && check != nil {
 			err = check(answer)
 		}
@@ -209,6 +218,10 @@ rounds:
 		truncated := data.StopReason == "max_tokens" || len(data.Choices) > 0 && data.Choices[0].Finish == "length"
 		if !truncated && !retriedText && tools.cfg.Enabled && round < tools.cfg.MaxRounds {
 			results = data.results(m.claude, tools)
+			// 查看和撤销直接返回真实设置，避免模型重述时遗漏或误报已全部重置。
+			if t := tools.renderTurn; t != nil && t.actions.intent == "owner_reply_style" {
+				return t.actions.setting, nil
+			}
 		}
 		if len(results) == 0 {
 			text, err := data.replyText(m.claude)

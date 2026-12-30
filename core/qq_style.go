@@ -189,13 +189,29 @@ func (q *QQ) editSticker(ctx context.Context, p *part, arg string) string {
 }
 
 // 分段沿用原版 [[split]] 协议。长句不按字数硬切，编号列表和代码块保持完整。
-func chatBubbles(text string, short bool) string {
+func chatBubbles(text string) string {
+	// 模型偶尔把分隔符少写一层括号。只识别代码块外独占一行的协议标记。
+	if strings.Contains(text, "[split]") && !strings.Contains(text, "[[split]]") {
+		lines := strings.Split(text, "\n")
+		fenced, start := false, 0
+		var chunks []string
+		for i, line := range lines {
+			s := strings.TrimSpace(line)
+			if strings.HasPrefix(s, "```") && strings.Count(s, "```") == 1 {
+				fenced = !fenced
+			}
+			if !fenced && s == "[split]" {
+				chunks = append(chunks, strings.TrimSpace(strings.Join(lines[start:i], "\n")))
+				start = i + 1
+			}
+		}
+		if start > 0 {
+			chunks = append(chunks, strings.TrimSpace(strings.Join(lines[start:], "\n")))
+			return strings.Join(slices.DeleteFunc(chunks, func(s string) bool { return s == "" }), "\n[[split]]\n")
+		}
+	}
 	if strings.Contains(text, "[[split]]") {
 		return strings.ReplaceAll(text, "[[split]]", "\n[[split]]\n")
-	}
-	limit := 160
-	if short {
-		limit = 32
 	}
 	var parts []string
 	var part strings.Builder
@@ -234,24 +250,7 @@ func chatBubbles(text string, short bool) string {
 			continue
 		}
 		flush()
-		runes := []rune(s)
-		// 模型没分气泡时，短段整段保留。长段在完整句间按余量均分，避免末尾只剩几个字。
-		start := 0
-		for i, c := range runes {
-			remaining := len(runes) - start
-			if remaining <= limit {
-				break
-			}
-			if !strings.ContainsRune("。！？", c) || i+1 == len(runes) || strings.ContainsRune("”’」』）！？", runes[i+1]) {
-				continue
-			}
-			target := remaining / ((remaining + limit - 1) / limit)
-			if i-start+1 >= target || start == 0 && i < limit/3 {
-				parts = append(parts, string(runes[start:i+1]))
-				start = i + 1
-			}
-		}
-		parts = append(parts, string(runes[start:]))
+		parts = append(parts, s)
 	}
 	flush()
 	return strings.Join(parts, "\n[[split]]\n")
@@ -261,9 +260,9 @@ func (m Incoming) bubbleHint() string {
 	if m.proactive {
 		return ""
 	}
-	hint := `按当前问题组织回复。多个独立要点可用 [[split]] 分隔气泡，代码、链接或清单保持完整。只要求互动时仅做动作，不重复确认。`
+	hint := `根据当前内容决定消息条数，意思说完即可停。需要另发一条时用 [[split]]，普通换行也可能分条，不要固定条数或重复补充。代码、链接或清单保持完整。只要求互动时仅做动作，不重复确认。`
 	if m.profile.Short {
-		hint += "对方偏好短气泡，每条尽量 15 到 32 字，可以多分几条，不省略必要信息。"
+		hint += "对方偏好简短表达，保留必要信息。"
 	}
 	return hint
 }
@@ -458,7 +457,7 @@ func (q *QQ) decorate(m Incoming, g *groupLog, r *TaskResult) {
 		if m.proactive {
 			r.Layout = layout
 		} else {
-			r.Layout = chatBubbles(layout, r.Short)
+			r.Layout = chatBubbles(layout)
 		}
 		if r.Background {
 			r.Layout = fmt.Sprintf("[后台 #%d] %s", r.TaskID, r.Layout)
@@ -467,7 +466,7 @@ func (q *QQ) decorate(m Incoming, g *groupLog, r *TaskResult) {
 	if r.Reply == "" {
 		r.Current = Session{}
 	} else if !m.proactive {
-		r.Reply = chatBubbles(r.Reply, r.Short)
+		r.Reply = chatBubbles(r.Reply)
 	}
 }
 func (p groupProfile) staleness(cfg *Config) int {
