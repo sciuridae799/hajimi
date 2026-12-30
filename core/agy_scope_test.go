@@ -85,6 +85,10 @@ import sys,os,pathlib,json,subprocess,shlex,re
 home=pathlib.Path.home()
 prompt=sys.argv[sys.argv.index("-p")+1]
 cli=os.environ.get("MON3TR_SCOPE")
+if sys.argv[sys.argv.index("--output-format")+1]=="json":
+    assert not cli and home.name!="desktop"
+    action="none" if "named" in prompt else "owner_document" if "WRITE" in prompt else "draw_image" if ("DRAW" in prompt or "AGAIN" in prompt) else "none"
+    print(json.dumps({"status":"SUCCESS","structured_output":{"action":action}}));sys.exit(0)
 def guard(name,**args):
     cmd=json.loads((home/".gemini/config/hooks.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     return json.loads(subprocess.check_output(shlex.split(cmd),text=True,input=json.dumps({"toolCall":{"name":name,"args":args}})))["decision"]
@@ -112,7 +116,7 @@ elif "DRAW" in prompt:
     reply="完成 [image:"+str(path)+"]"
 elif "WRITE" in prompt:
     assert home.name=="desktop" and "owner_document" in prompt
-    reply=run("owner_document",content="花开了")
+    reply=run("owner_document",filename="花期.md",content="花开了")
 elif "GUEST" in prompt:
     assert "owner_document" not in prompt
     assert "未授权" in run("owner_document",content="禁止")

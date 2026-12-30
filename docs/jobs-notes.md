@@ -35,9 +35,9 @@ wakeup = false
 
 | 项目 | 实现及限制 |
 | --- | --- |
-| F01 | `core/sessions.go` 兼容短编号、UUID、唯一前缀及上游 oa、cl 长编号，旧 guest:group 键按 QQ 群归并。匹配范围只限当前聊天。 |
+| F01 | `core/sessions.go` 兼容短编号、UUID、唯一前缀及 oa、cl 长编号，旧 guest:group 键按 QQ 群归并。匹配范围只限当前聊天。 |
 | F02 | `core/sessions.go` 和 `core/scheduler.go` 持久化管理员私聊模型绑定和群型号、会话实际模型、更新时间、人设版本和轮数。更换模型提供商后不套用旧的 DeepSeek 型号。 |
-| F03 | `cmd/session-archive` 互转原版索引和独立 HTTP 会话文件。合并连续同角色发言，去掉没有提问的开头答复和未完成尾问。运行中仍由同一份 Go 索引原子保存最近完整问答。 |
+| F03 | `cmd/session-archive` 在单文件索引与分离存储的 HTTP 会话格式之间转换。合并连续同角色发言，去掉没有提问的开头答复和未完成尾问。运行中仍由同一份 Go 索引原子保存最近完整问答。 |
 | F04 | `core/model_roles.go` 提供手动路由建议。启用自动分流时，调度器校验发言人、上下文、队列和当前任务后才采纳模型返回的动作。 |
 | F05 | `core/router.go` 允许同一发言人在 35 秒内纠偏普通 HTTP 对话，已获取引用和附件在本次任务链内可复用。原附件未就绪时等读取完成再合并。支持只读资料任务和普通小红书笔记补问。已发进度、外部运行时或可能产生副作用时转为排队。 |
 | F06 | `core/scheduler.go` 使用独立旁支角色，带入主线的实际进度。成功的旁支回答摘要最多保留 5 条，30 分钟内有效，供同一会话下次主线问答参考。 |
@@ -49,11 +49,11 @@ wakeup = false
 
 ## 离线转换
 
-仅在副本上使用。来源为索引文件，目标必须是不存在的新目录。原版 HTTP 历史文件位于来源索引同层的 `http_sessions/`。工具只转换 QQ 会话，不迁入群名单、黑名单、管理员、密钥或运行中任务。不要将新索引直接覆盖线上权限文件。
+仅在副本上使用。来源为索引文件，目标必须是不存在的新目录。分离存储的 HTTP 历史文件位于来源索引同层的 `http_sessions/`。工具只转换 QQ 会话，不迁入群名单、黑名单、管理员、密钥或运行中任务。不要将新索引直接覆盖线上权限文件。
 
 ```sh
-go run ./cmd/session-archive export 副本/sessions.json 新建的原版格式目录
-go run ./cmd/session-archive import 原版副本/state.json 新建的Go格式目录
+go run ./cmd/session-archive export 副本/sessions.json 新建的分离格式目录
+go run ./cmd/session-archive import 分离格式副本/state.json 新建的Go格式目录
 go build -o bin/hajimi-progress ./cmd/hajimi-progress
 ```
 

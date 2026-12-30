@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,54 +121,4 @@ func modelFace(raw string) (int, bool) {
 	}
 	id, ok := faceNames[s]
 	return id, ok
-}
-
-var faceSource = regexp.MustCompile(`(?i)(?:qq)?(?:原生|自带|内置)的?|qq`)
-var faceVerb = regexp.MustCompile(`^(?:发给我|发|来|贴|加|送)(?:一下|一个|个)?`)
-var reactionScope = regexp.MustCompile(`^(?:给|在|往)?(?:(?:我发的|我的|我)?(?:这句话|这条发言|这句|这条|那条)|我的|引用的消息|消息)(?:消息|信息)?(?:上|下面)?`)
-
-// QQ 原生 face 是独立消息；群里可以回应当前消息或引用目标。
-func naturalFace(p *part, clean string) string {
-	if strings.Contains(clean, "表情包") || strings.Contains(clean, "贴纸") {
-		return ""
-	}
-	s := strings.ReplaceAll(clean, " ", "")
-	s = strings.TrimSuffix(strings.TrimSuffix(s, "吧"), "吗")
-	source := faceSource.MatchString(s)
-	s = faceSource.ReplaceAllString(s, "")
-	scoped := reactionScope.MatchString(s)
-	s = reactionScope.ReplaceAllString(s, "")
-	stick := strings.HasPrefix(s, "贴") || strings.HasPrefix(s, "加")
-	verb := faceVerb.MatchString(s)
-	s = faceVerb.ReplaceAllString(s, "")
-	face := strings.Contains(s, "表情")
-	if !verb && !(source && face) && s != "捂脸" {
-		return ""
-	}
-	if s == "" {
-		return ""
-	}
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "表情"), "表情")
-	s = strings.TrimSuffix(s, "的")
-	s = strings.Trim(s, "[]【】")
-	if scoped || stick && (p.IsGroup || len(p.Refs) > 0) {
-		if s == "" {
-			s = "赞"
-		}
-		if id := reactionID(s); id > 0 && (id < 1000 || id >= 0x1F000 || id >= 0x2000 && id < 0x3400) {
-			if p.IsGroup && len(p.Refs) == 0 && !strings.Contains(clean, "那条") && !strings.Contains(clean, "引用") {
-				return "/a 回应 本条 " + s
-			}
-			return "/a 回应 " + s
-		}
-		return ""
-	}
-	if s == "" {
-		s = "微笑"
-	}
-	_, named := faceNames[s]
-	if _, ok := faceID(s); ok && (face || source || named) {
-		return "/a 表情 " + s
-	}
-	return ""
 }

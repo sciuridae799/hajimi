@@ -108,7 +108,7 @@ func TestQQSearchRephraseAfterFailure(t *testing.T) {
 	cfg := Config{ChannelBackend: "qq_onebot", ModelBackend: "deepseek_api", Tools: ToolConfig{Enabled: true, OwnerOnly: true, MaxRounds: 3}}
 	q := (&Chat{sessions: &SessionManager{config: &cfg}}).QQ(t.Context())
 	m := Incoming{Channel: "qq", UserID: 8, qq: q, Text: "帮我上网查一查魔都明天下不下雨", lookup: func(context.Context, string, string) object { return nil }}
-	if cmd := naturalCommand(&part{QQEvent: QQEvent{Incoming: m}}); cmd != "" {
+	if cmd, ok := ParseIncoming(m); !ok || cmd.Kind != Ask || cmd.Argument != m.Text {
 		t.Fatal("自然语言不应绕过模型", cmd)
 	}
 	s := cfg.conversationTools(t.Context(), m, 1, false)

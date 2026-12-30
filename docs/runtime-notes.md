@@ -65,19 +65,19 @@ skill_files = []
 ```
 
 - 默认主人权限限管理员私聊。群内仍按群选模型，AGY 主人工作区有单独的授权条件。普通任务使用当前会话和角色的模型配置，旁支和主动插话可独立选择。未设置的角色继承全局设置，旁支或主动配置只填型号时使用全局后端。独立路由建议限 HTTP。
-- 兼容顶层 `side_model` 和 `proxy_url`。HTTP 服务可单独设置 `proxy_url`，显式留空时不继承顶层代理。原版 `[codex]` 和 `[claude_acp]` 仅兼容 `model`、`timeout_secs` 和 `idle_timeout_secs`，本版同名设置优先。旧表里的命令及权限字段会报错，需复核后在对应 runtime 表中单独配置。
+- 兼容顶层 `side_model` 和 `proxy_url`。HTTP 服务可单独设置 `proxy_url`，显式留空时不继承顶层代理。旧配置表 `[codex]` 和 `[claude_acp]` 仅兼容 `model`、`timeout_secs` 和 `idle_timeout_secs`，本版同名设置优先。旧表里的命令及权限字段会报错，需复核后在对应 runtime 表中单独配置。
 - HTTP 可选 `deepseek_api`、`openai_api`、`claude_api`。只有模型请求使用这些连接池和代理，公开网页和 QQ 媒体沿用原有网络约束。流式响应聚合后再发 QQ。中途断开不会自动重放模型输出或未完成的工具调用。
-- 外部后端名及表名分别为 `codex_app_server` 配 `[runtime.codex]`、`claude_acp` 配 `[runtime.acp]`、`agy_acp` 配 `[runtime.agy]`。需安装各自的 codex、claude-agent-acp 或 agy，配置绝对路径，显式打开 enabled 并绑定到角色。默认按后端及聊天使用独立 HOME，位于状态文件旁的 `runtime/<后端>/<聊天键>/`。需要在对应 HOME 里独立完成授权，或在相关客户端支持时显式打开 pass_api_key，只继承本后端的 OPENAI_API_KEY、ANTHROPIC_API_KEY 或 GEMINI_API_KEY。仅在下文明确开启 AGY 主人模式或钥匙串关联时使用对应的本机环境。agy 使用上游的 `-p` 传参，须考虑同机进程参数的可见性。
+- 外部后端名及表名分别为 `codex_app_server` 配 `[runtime.codex]`、`claude_acp` 配 `[runtime.acp]`、`agy_acp` 配 `[runtime.agy]`。需安装各自的 codex、claude-agent-acp 或 agy，配置绝对路径，显式打开 enabled 并绑定到角色。默认按后端及聊天使用独立 HOME，位于状态文件旁的 `runtime/<后端>/<聊天键>/`。需要在对应 HOME 里独立完成授权，或在相关客户端支持时显式打开 pass_api_key，只继承本后端的 OPENAI_API_KEY、ANTHROPIC_API_KEY 或 GEMINI_API_KEY。仅在下文明确开启 AGY 主人模式或钥匙串关联时使用对应的本机环境。agy 使用 `-p` 传参，须考虑同机进程参数的可见性。
 - CLI 默认拒绝访客和群聊。独立 HOME 与协议审批不能代替操作系统沙箱。在打开 guest 前应配合受限账户或容器启动器隔离宿主文件。除下文 AGY 访客规则外，默认只同步授权技能的 `SKILL.md`，可在对应驱动表用 `skill_files = ["demo/references/guide.md"]` 加入该角色已授权技能下的 Markdown 或文本资料。不会复制可执行脚本。
 - `owner_commands`、`guest_commands` 按完整命令匹配，默认不放行。只有主对话可用，旁支、分类、主动插话和独立后台任务均不授予此权限。`owner_output` 仅允许管理员私聊在当轮 `output/` 生成文件，成功后保存到该会话的 `outputs/turn-…`。这些选项需要重启，仅作用于驱动提交的审批请求。请只配置受信任的本机命令。
-- AGY 的 `recovery_bin` 默认为空。仅在管理员私聊、尚未产生工作步骤、收到指定连接失败时，允许调用配置的绝对路径并重试一次。选配 `runtime/scripts/agy-net-recover.py` 来自上游，依赖 Python 3、Mihomo 控制器、专用密钥文件和对应代理组。它会影响外部代理状态，当前未配置。守卫 `core/pretool_guard.py` 随程序编译，以受限模式启动 agy 时自动安装到独立 HOME，默认仅允许读取本轮技能文本和图片。
+- AGY 的 `recovery_bin` 默认为空。仅在管理员私聊、尚未产生工作步骤、收到指定连接失败时，允许调用配置的绝对路径并重试一次。选配 `runtime/scripts/agy-net-recover.py` 依赖 Python 3、Mihomo 控制器、专用密钥文件和对应代理组。它会影响外部代理状态，当前未配置。守卫 `core/pretool_guard.py` 随程序编译，以受限模式启动 agy 时自动安装到独立 HOME，默认仅允许读取本轮技能文本和图片。
 
 ## 在 Mac 上运行 AGY
 
 需要能访问模型服务的电脑。QQ 网关与模型进程可以分开部署。如果服务器能连 QQ，但不能访问 AGY，保留现有 OneBot 网关，由 Mac 通过已有 SSH 连接的本地转发接入网关。把 Mac 的 `kovi.conf.toml` 指向转发到的 `127.0.0.1` 端口，令牌需与网关一致。服务器完全无法连 QQ 时，网关也要运行在联网机器上。切换前避免两个回复进程同时消费同一账号的事件。Mac 睡眠、离线或隧道中断期间不能回复。
 
 1. 在终端运行 `~/.local/bin/agy --version` 和 `~/.local/bin/agy models`。若提示未登录，运行 `~/.local/bin/agy login`，在本机完成账户授权。不要把令牌发到聊天里。
-2. 从 [Mac 示例](examples/agy-mac.example.toml) 复制一份到项目根目录，命名为 `hajimi.agy.toml`。填写自己的 `owner_qq` 和工作目录。示例使用独立会话文件，普通用户与群默认关闭。已有配置可直接合并需要的字段。
+2. 从 [Mac 示例](../examples/agy-mac.example.toml) 复制一份到项目根目录，命名为 `hajimi.agy.toml`。填写自己的 `owner_qq` 和工作目录。示例使用独立会话文件，普通用户与群默认关闭。已有配置可直接合并需要的字段。
 3. 在项目根目录用以下命令检查。第二条会连接 QQ，确认只保留一个回复进程时再启动。若重新用 `make bot` 构建，启动路径对应 `./bin/hajimi`。
 
 ```sh
@@ -87,7 +87,7 @@ HAJIMI_CONFIG="$PWD/hajimi.agy.toml" ./bin/agy-mac/hajimi
 
 | 使用者 | 工作目录和权限 |
 |---|---|
-| 主人私聊 | 设置 `owner_mode` 和 `owner_cwd` 后，普通对话使用本机 HOME 和登录环境。不会改写桌面 hooks 或技能清单。示例为 `plan`，另支持 `default`、`auto`、`accept-edits`。原作者示例 `bypass` 跳过工具确认，可能读写当前系统用户有权访问的文件，工作目录不构成沙箱。 |
+| 主人私聊 | 设置 `owner_mode` 和 `owner_cwd` 后，普通对话使用本机 HOME 和登录环境。不会改写桌面 hooks 或技能清单。示例为 `plan`，另支持 `default`、`auto`、`accept-edits`。`bypass` 模式 跳过工具确认，可能读写当前系统用户有权访问的文件，工作目录不构成沙箱。 |
 | 其他完整权限号码 | 原有 QQ 权限保留。只有同时设置 `agy_trust_full_access = true`，才把 `full_access_qq` 也视作 AGY 主人。 |
 | 主人在群里 | 默认按访客处理。要使用主人工作区，须启用主人模式，把已授权群号写入 `agy_owner_groups`，并在群里 @ 机器人发 `/a 问题`。只接受不带附件和引用的普通提问。每次独立执行，不接续群会话、不读群背景，答案会发在群里。请勿在群里请求敏感内容。 |
 | 普通群友和访客 | 需要 `runtime.agy.guest = true`，先核对群和私聊名单。受限进程使用 `guest_cwd` 和按聊天分开的 HOME。使用 `GUEST_SKILL.md` 优先于 `SKILL.md`，只自动附带 `references/` 下的普通文本和 Markdown 文件。空回复且工具被拒时，只在原会话改用只读方式再试一次。 |
@@ -99,7 +99,7 @@ HAJIMI_CONFIG="$PWD/hajimi.agy.toml" ./bin/agy-mac/hajimi
 
 ### 聊天中按需调用工具
 
-在已有配置的 `[tools]` 中合并 [Mac 示例](examples/agy-mac.example.toml) 的字段，重启生效。不要重复添加表。示例关闭访客，保留桌面 `plan` 模式。模型决定是否调用工具，核心根据当前 QQ 事件判定范围。AGY 需能执行本轮命令和 Python 3。临时 qqscope 只连接本机 Unix 套接字，结束后删除。无需把 QQ 令牌、登录文件或常驻服务地址交给模型。模型会收到授权查询的结果，外部模型依然需要网络。
+在已有配置的 `[tools]` 中合并 [Mac 示例](../examples/agy-mac.example.toml) 的字段，重启生效。不要重复添加表。示例关闭访客，保留桌面 `plan` 模式。模型决定是否调用工具，核心根据当前 QQ 事件判定范围。AGY 需能执行本轮命令和 Python 3。临时 qqscope 只连接本机 Unix 套接字，结束后删除。无需把 QQ 令牌、登录文件或常驻服务地址交给模型。模型会收到授权查询的结果，外部模型依然需要网络。
 
 | 可以直接说的话 | 执行范围 |
 |---|---|
@@ -115,7 +115,7 @@ HAJIMI_CONFIG="$PWD/hajimi.agy.toml" ./bin/agy-mac/hajimi
 
 ## 本地快照兼容项
 
-保留 哈基米 的主配置，只合并需要的字段。原作者整份配置里的工作目录、审批策略和 Telegram 表不能直接导入。顶层 `default_model`、`group_default_model`、`guest_default_model` 可指定全局、群聊、访客的型号。分角色表里已指定的型号优先。独立分类可用 `router_backend`、`router_model` 和 `router_timeout_secs`。若指定 `router_api_url`，请填写完整请求地址并单独设置 `router_api_key`。
+保留 哈基米 的主配置，只合并需要的字段。其他配置文件中的工作目录、审批策略和 Telegram 表不能直接导入。顶层 `default_model`、`group_default_model`、`guest_default_model` 可指定全局、群聊、访客的型号。分角色表里已指定的型号优先。独立分类可用 `router_backend`、`router_model` 和 `router_timeout_secs`。若指定 `router_api_url`，请填写完整请求地址并单独设置 `router_api_key`。
 
 `peers_dir` 默认指向配置旁的 `data/peers`。下面是一份 `group_100000001.toml` 示例。群号替换为已授权的群。私聊用 `private_用户号.toml`。
 
@@ -156,7 +156,7 @@ notify_owners = false
 | G01、G03、G05 | HTTP 模型目录，OpenAI 兼容流式工具调用，Claude SSE、版本头和缓存 | 本地 HTTP 服务回放，验证工具参数拼接、请求头、文本与中断拒绝 |
 | G04、G11 | 临时错误退避、Retry-After、已知错误分类、连接池和后端代理 | 现有取消测试与构建通过。没有故意制造线上异常，也未实测代理 |
 | G06–G09、H03–H05 | 三套子进程协议、线程续接、独立工作区、技能白名单、审批和守卫 | 本地真实启动协议替身，每种验证新建、续接和模型清单。检查未继承 DeepSeek 密钥、拒绝访客与越权审批、守卫读文件和清理工作区。另已使用真实 CLI 做无账号联调，详见下文 |
-| G10 | 可选恢复脚本与一次重试 | 上游脚本自测验证代理候选切换和失败回滚，未触碰实际网络 |
+| G10 | 可选恢复脚本与一次重试 | 恢复脚本自测验证代理候选切换和失败回滚，未触碰实际网络 |
 
 运行 `go test ./core -run 'TestRoleAndAdvisory|TestStreamingModel|TestClaudeStream|TestExternalModelProtocols'` 和 `python3 -B runtime/scripts/agy-net-recover.py --self-test` 可复现离线回放。
 

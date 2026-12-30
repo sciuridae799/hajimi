@@ -32,7 +32,7 @@ func TestMentionCommandOnly(t *testing.T) {
 		target = field(dict(dict(a[0])["data"]), "qq")
 		return object{"ok": true, "result": object{"message_id": -12}}
 	}
-	for input, want := range map[string]string{"帮我叫一下小王": "12", "/a 点名 12": "12", "帮我at一下我": "19418", "艾特 [at:12]": "12", "帮我@小王": "12", "/a 点名 全体成员": "", "/a 点名 同名": "", "/a 点名 [at:12] [at:13]": "", "/a 点名 20": "", "/a 点名 50": ""} {
+	for input, want := range map[string]string{"/a 点名 小王": "12", "/a 点名 12": "12", "/a 点名 我": "19418", "/a 点名 [at:12]": "12", "/a 点名 全体成员": "", "/a 点名 同名": "", "/a 点名 [at:12] [at:13]": "", "/a 点名 20": "", "/a 点名 50": ""} {
 		target = ""
 		e.MessageID++
 		e.Text = input
@@ -47,7 +47,7 @@ func TestMentionCommandOnly(t *testing.T) {
 	target = ""
 	e.UserID = 29418
 	e.MessageID++
-	e.Text = "帮我叫一下小王"
+	e.Text = "/a 点名 小王"
 	if !strings.Contains((<-q.Submit(e)).Reply, "管理员") || target != "" {
 		t.Fatal("wrong authority")
 	}
@@ -72,7 +72,7 @@ func TestJoinOnlyConfiguredApplicant(t *testing.T) {
 func TestRemainingGroupMember(t *testing.T) {
 	cfg := Config{ManagedGroups: true, ChannelBackend: "qq_onebot", OwnerQQ: []int64{7}, Interactions: InteractionConfig{Mentions: true, OwnerCommandOnly: true}}
 	q := (&Chat{sessions: &SessionManager{config: &cfg, state: sessionState{Groups: []int64{42}}}}).QQ(t.Context())
-	e := QQEvent{SelfID: 99, Incoming: Incoming{Text: "把群里剩下那个人at出来", Channel: "qq", UserID: 7, GroupID: 42, IsGroup: true, AtBot: true}}
+	e := QQEvent{SelfID: 99, Incoming: Incoming{Text: "/a 点名 另一个人", Channel: "qq", UserID: 7, GroupID: 42, IsGroup: true, AtBot: true}}
 	for i, ids := range [][]int{{7, 99, 15}, {7, 99}, {7, 99, 15, 16}, {7, 15}, {99, 15}} {
 		e.MessageID = int64(100 + i)
 		sent := false

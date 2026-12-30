@@ -9,35 +9,35 @@ import (
 
 type ShareCard struct{ URL, Title, Description string }
 type Incoming struct {
-	FriendPrivate bool
-	recentNote    ShareCard
-	noteMessage   int64
-	Card          ShareCard
-	lookup        LookupFunc
-	qq            *QQ
-	groupName     string
-	jobGroup      *int64 // 后台任务创建时绑定的群，本轮不可由模型指定
-	messageID     int64
-	selfID        int64 // QQ 事件中的当前登录账号，不依赖昵称或群名片
-	pureQuote     bool
-	groupContext  []line
+	FriendPrivate  bool
+	recentNote     ShareCard
+	noteMessage    int64
+	Card           ShareCard
+	lookup         LookupFunc
+	qq             *QQ
+	groupName      string
+	jobGroup       *int64 // 后台任务创建时绑定的群，本轮不可由模型指定
+	messageID      int64
+	selfID         int64 // QQ 事件中的当前登录账号，不依赖昵称或群名片
+	pureQuote      bool
+	groupContext   []line
 	recentPictures []line // 本人追问用的图片编号，独立于普通群背景和消息读取权限。
-	loopHint      string
-	profile       groupProfile
-	light         bool
-	Channel       string
-	UserID        int64
-	GroupID       int64
-	FullAccess    bool
-	Text          string
-	IsGroup       bool
-	AtBot         bool
-	ReplyToBot    bool
-	media         []MediaSource
-	refs          []referenceSource
-	contextText   string
-	proactive     bool
-	loopWarning   bool
+	loopHint       string
+	profile        groupProfile
+	light          bool
+	Channel        string
+	UserID         int64
+	GroupID        int64
+	FullAccess     bool
+	Text           string
+	IsGroup        bool
+	AtBot          bool
+	ReplyToBot     bool
+	media          []MediaSource
+	refs           []referenceSource
+	contextText    string
+	proactive      bool
+	loopWarning    bool
 }
 
 type CommandKind string
@@ -86,7 +86,7 @@ func ParseIncoming(msg Incoming) (Command, bool) {
 			return Command{}, false
 		}
 		switch strings.TrimRight(text, "？?！!。") {
-		case "帮助", "菜单", "功能", "功能菜单", "使用说明", "你会什么", "你能做什么", "有哪些功能", "你有哪些功能", "你有什么功能":
+		case "帮助", "菜单", "功能", "功能菜单", "使用说明":
 			return Command{Kind: Help}, true
 		}
 		if prefix == "帮助" || prefix == "菜单" {
@@ -97,7 +97,7 @@ func ParseIncoming(msg Incoming) (Command, bool) {
 		}
 		if !msg.proactive && (!msg.IsGroup || msg.AtBot) && (len(msg.media) > 0 || len(msg.refs) > 0) {
 			switch text {
-			case "转文字", "转成文字", "帮我转文字", "导出文字", "语音转文字", "帮我把语音转成文字":
+			case "转文字", "导出文字", "语音转文字":
 				return Command{Platform, "转文字"}, true
 			}
 		}
@@ -108,9 +108,7 @@ func ParseIncoming(msg Incoming) (Command, bool) {
 			if msg.noteMessage != 0 && msg.Card.URL != "" && firstPublicURL(text) == msg.Card.URL {
 				return Command{Platform, "page " + text}, true
 			}
-			if id := videoInQuestion.FindString(text); id != "" && !shareURL.MatchString(text) && discussionAction("bili", text, "") != "" {
-				return Command{Platform, "bili " + strings.Replace(text, id, "https://www.bilibili.com/video/"+id+" ", 1)}, true
-			}
+
 		}
 		return Command{Ask, text}, true
 	}

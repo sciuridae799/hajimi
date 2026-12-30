@@ -63,7 +63,6 @@ func (m Incoming) reactionLimit() int {
 	return 3
 }
 
-var reactionOnly = regexp.MustCompile(`(?:只(?:要|需|用|管)?|光|仅)(?:给.{0,15})?(?:贴|点|赞|加|回应)|(?:贴|点|加|回应).{0,20}(?:就好|即可|就行|别说话|不用回)`)
 var reactionTag = regexp.MustCompile(`^\[react:(-?[0-9]+):([^:\]\r\n]{1,20})\](?:\r?\n|$)`)
 
 // 仅处理模型回复开头的独立指令行。原文、群引用或目录工具返回的文字不能直接触发。
@@ -89,7 +88,7 @@ func (q *QQ) modelReaction(ctx context.Context, m Incoming, r *TaskResult) bool 
 		r.Reply = strings.TrimSpace(s[len(tag[0]):])
 	}
 	// 只有表情时不向 QQ 输出会话切换提示，即使网关拒绝了该次回应。
-	if len(chosen) > 0 && (silent || r.Reply == "" || reactionOnly.MatchString(m.Text) || strings.Contains(strings.ToLower(r.Reply), "[[noreply]]") || actionReceipt(r.Reply)) {
+	if len(chosen) > 0 && (silent || r.Reply == "" || strings.Contains(strings.ToLower(r.Reply), "[[noreply]]") || actionReceipt(r.Reply)) {
 		r.Reply = ""
 		r.Current = Session{}
 	}

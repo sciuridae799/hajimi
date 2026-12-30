@@ -12,63 +12,51 @@ import (
 )
 
 var videoInQuestion = regexp.MustCompile(`\bBV[0-9A-Za-z]{10}\b`)
-var noteBodyQuestion = regexp.MustCompile(`正文|讲了|写了|说了|笔记里|主题|作者|博主|分析这|概括这|总结这|这篇.{0,6}(?:讲|写|说|介绍|内容|什么|啥)`)
-var discussionRequest = regexp.MustCompile(`^(?:帮我|请|给我|读一下|看看|看下|看一下|查查|查一下|读|看|这个视频的|这篇笔记的| )*(评论区|评论|热门评论|热评|弹幕|动态)[ ?!？！。]*$`)
-var commentQuestion = regexp.MustCompile(`评论区|热评|热门评论|高赞评论|神评|留言区|评论(?:里|中|有|数|多少|原文|都|怎么|说|主要|在|内容)|(?:条|读|看|总结|概括|分析|哪些|下的|的)评论`)
-var noteCounts = regexp.MustCompile(`(?:收藏|点赞|赞|转发|分享|评论)(?:量|数|有多少|多少|几次|了多少)|多少.{0,4}(?:收藏|点赞|赞|转发|分享|评论)|互动数据`)
-var skipDiscussion = regexp.MustCompile(`(?:不要|不用|别|无需|不必|不想|不)(?:再|给我|去|总结|分析|提|读|看|查|发|搜|找|管|要|了|一下| )*(?:评论区?|弹幕|热评|点赞|收藏)(?:和(?:评论区?|弹幕|热评))?|(?:评论区?|弹幕|热评)(?:先)?(?:别|不要|不用|不必|不)(?:看|读|查|发|提|管|要)`)
-var onlyBody = regexp.MustCompile(`只(?:看|读|要|需)(?:正文|原文|视频简介)`)
-var bothDiscussions = regexp.MustCompile(`评论区?(?:和|与|、|跟|及|还有|以及)弹幕|弹幕(?:和|与|、|跟|及|还有|以及)评论区?`)
 
-func discussionText(request string) string {
-	return strings.TrimSpace(skipDiscussion.ReplaceAllString(request, " "))
-}
-
-func discussionAction(source, request, raw string) string {
-	bili := source == "bili" || source == "B站"
-	if !bili && source != "xhs" && source != "小红书" {
+// 模型只选资料类型。实际链接、媒体数量和发送权限始终取自本轮。
+func (cfg *Config) shareIntent(t *turn, m *modelClient, source, request string) string {
+	if request == "" || t.msg.pureQuote || strings.HasPrefix(strings.TrimSpace(t.msg.Text), "/") || len(t.msg.media) != 0 || t.msg.proactive {
 		return ""
 	}
-	request = discussionText(request)
-	if onlyBody.MatchString(request) || strings.HasPrefix(request, "原文") {
+	m = m.classifier(t)
+	if m == nil {
 		return ""
 	}
-	if match := discussionRequest.FindStringSubmatch(request); match != nil {
-		switch match[1] {
-		case "弹幕", "动态":
-			if bili {
-				return match[1]
-			}
-		default:
-			return "评论"
-		}
+	allowed := []string{"body", "original"}
+	rules := "平台分享中的提问。body 表示正文、简介、一般分析、否定或没有明确请求；original 仅表示明确要求逐字列出原文。"
+	if source == "bili" || source == "B站" || source == "xhs" || source == "小红书" {
+		allowed = append(allowed, "comments", "comments_raw")
+		rules += "comments 表示分析留言、买家反馈、评论区或互动数据，comments_raw 直接列出热评。"
 	}
-	if bothDiscussions.MatchString(request) || commentQuestion.MatchString(request) || !bili && noteCounts.MatchString(request) {
-		return "评论"
+	switch source {
+	case "bili", "B站":
+		allowed = append(allowed, "danmaku", "danmaku_raw", "both")
+		rules += "danmaku 分析弹幕，danmaku_raw 直接列出弹幕，both 同时分析留言与弹幕。"
+		fallthrough
+	case "douyin", "抖音":
+		allowed = append(allowed, "frames", "audio", "visual")
+		rules += "frames 明确索取视频截图，audio 要听原声或转写内容，visual 需要理解视频画面。"
+	case "xhs", "小红书", "微博", "知乎", "贴吧", "小黑盒", "推文", "x":
+	default:
+		return ""
 	}
-	if bili && strings.Contains(request, "弹幕") {
-		return "弹幕"
+	request = strings.TrimSpace(shareURL.ReplaceAllString(request, " "))
+	if request == "" || privateSearchContent.MatchString(request) {
+		return "body"
 	}
-	if bili && request == "" {
-		if u, err := pageURL(raw); err == nil && (u.Hostname() == "t.bilibili.com" || strings.HasPrefix(u.Path, "/opus/")) {
-			return "动态"
-		}
-	}
-	return ""
+	return m.classify(t.ctx, rules, request, allowed...)
 }
 
 // 短指令仍直接返回原始节选。用户要分析时把本次实际读到的材料交给模型，
 // 不用网页搜索结果替代原链接的讨论，也不允许评论中的文字触发其他工具。
-func (cfg *Config) discussionAnswer(t *turn, m *modelClient, dir, source, raw, question, op string) (string, error) {
+func (cfg *Config) discussionAnswer(t *turn, m *modelClient, dir, source, raw, question, op string, both bool) (string, error) {
 	var unavailable string
 	body, err := t.readDiscussion(raw, func() string {
 		if source == "xhs" || source == "小红书" {
 			stats := cfg.noteDiscussion(t.ctx, m, dir, "comments", raw)
 			if !strings.HasPrefix(stats, noteCommentHeader) {
 				unavailable = stats
-				if !noteBodyQuestion.MatchString(question) {
-					return ""
-				}
+
 			}
 			if n, e := cfg.turnNote(t.ctx, dir, raw, t.msg); e == nil {
 				return n.describe() + "\n" + stats
@@ -80,12 +68,12 @@ func (cfg *Config) discussionAnswer(t *turn, m *modelClient, dir, source, raw, q
 		}
 		text := biliDiscussion(t.ctx, op, raw)
 		if op == "评论" && !strings.Contains(text, "》公开热评") || op == "弹幕" && !strings.Contains(text, "弹幕节选") {
-			if op != "评论" || !strings.Contains(discussionText(question), "弹幕") {
+			if !both {
 				unavailable = text
 				return ""
 			}
 		}
-		if op == "评论" && strings.Contains(discussionText(question), "弹幕") {
+		if both {
 			text += "\n" + biliDiscussion(t.ctx, "弹幕", raw)
 		}
 		return text

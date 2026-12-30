@@ -55,7 +55,7 @@ func (r *driverRequest) serveTools(ctx context.Context, tools toolScope) (func()
 		tools: tools, bin: bin, remaining: min(24, tools.cfg.MaxRounds*4), start: time.Now(),
 		media: driverRequest{work: r.work, images: append([]runtimeImage(nil), r.images...)},
 	}
-	b.effects = tools.canStartJob() || tools.documentName() != "" || tools.drawRequested() || tools.renderTurn != nil && renderRequest.MatchString(tools.renderTurn.msg.Text)
+	b.effects = tools.canStartJob() || tools.documentName() != "" || tools.drawRequested() || tools.ownerAction() || tools.declared["qq_memory_setting"] || tools.declared["qq_private_lookup"] || tools.declared["qq_mention"]
 	r.scope = b
 	r.env = append(r.env, "MON3TR_SCOPE="+bin)
 	var manifest []object
@@ -111,7 +111,7 @@ func (b *agyScopeServer) handle(ctx context.Context, c net.Conn) {
 		}
 		return
 	case "_image":
-		if !b.image && s.nativeDrawingAllowed() {
+		if !b.image && s.nativeDrawingAllowed() && s.confirmed("draw_image") {
 			m := s.renderTurn.msg
 			if m.qq.cfg.Live().reserveDrawing(m, time.Now()) {
 				b.image = true
@@ -124,12 +124,13 @@ func (b *agyScopeServer) handle(ctx context.Context, c net.Conn) {
 		return
 	}
 	result = s.invoke(req.Name, req.Args)
-	if s.qq == nil || len(s.qq.picture) == 0 {
+	scope := s.pictureScope()
+	if scope == nil || len(scope.picture) == 0 {
 		return
 	}
 	// 复用附件校验与编号。图片只对本轮可读，绝不把 base64 塞入终端。
-	pictures := s.qq.picture
-	s.qq.picture = nil
+	pictures := scope.picture
+	scope.picture = nil
 	before := len(b.media.images)
 	b.media.prompt = ""
 	if err := b.media.prepare([]message{{"user", pictures}}); err != nil {
@@ -165,7 +166,7 @@ func (b *agyScopeServer) images(d *runtimeTurn, answer string) string {
 	if !agyImageTag.MatchString(answer) {
 		return answer
 	}
-	if !b.tools.nativeDrawingAllowed() {
+	if !b.tools.nativeDrawingAllowed() || !b.tools.confirmed("draw_image") {
 		return answer
 	}
 	t := b.tools.renderTurn

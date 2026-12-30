@@ -85,16 +85,18 @@ func (cfg Config) choiceClient(c ModelChoice) (*modelClient, error) {
 	return cfg.modelClient()
 }
 
-func (cfg Config) turnModel(base *modelClient, msg Incoming, kind CommandKind, key string, current uint64) (modelClient, error) {
-	var selected ModelChoice
-	switch {
-	case msg.IsGroup:
-		selected = cfg.Runtime.Group
-	case cfg.privateOwner(msg):
-		selected = cfg.Runtime.Owner
-	default:
-		selected = cfg.Runtime.Guest
+func (cfg *Config) chatRole(msg Incoming) ModelChoice {
+	if msg.IsGroup {
+		return cfg.Runtime.Group
 	}
+	if cfg.privateOwner(msg) {
+		return cfg.Runtime.Owner
+	}
+	return cfg.Runtime.Guest
+}
+
+func (cfg Config) turnModel(base *modelClient, msg Incoming, kind CommandKind, key string, current uint64) (modelClient, error) {
+	selected := cfg.chatRole(msg)
 	if kind == ForkSide && cfg.Runtime.Side != (ModelChoice{}) {
 		selected = cfg.Runtime.Side
 	}
@@ -107,6 +109,9 @@ func (cfg Config) turnModel(base *modelClient, msg Incoming, kind CommandKind, k
 		if err != nil {
 			return modelClient{}, err
 		}
+	}
+	if base == nil {
+		return modelClient{}, fmt.Errorf("未配置聊天模型")
 	}
 	m := *base
 	if cfg.path != "" && m.driver == nil && (selected.Backend == "" || selected.Backend == cfg.ModelBackend) {
@@ -220,14 +225,12 @@ func (cfg *Config) routeAdvice(ctx context.Context, msg Incoming, arg string) st
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(secs)*time.Second)
 	defer cancel()
-	m.config.MaxTokens = min(m.config.MaxTokens, 512)
-	reply, e := m.ask(ctx, "只对用户的话分类。仅返回 JSON 对象，字段 action 只可取 queue、side、correct、takeover、stop、status，分别代表排队、临时插问、纠正当前任务、接管、停止、查询进度。", []message{{"user", clip(arg, 2000)}}, toolScope{})
-	var out struct{ Action string }
+	action := m.classify(ctx, "只对用户的话分类，queue、side、correct、takeover、stop、status 分别代表排队、临时插问、纠正当前任务、接管、停止、查询进度。", clip(arg, 2000), "queue", "side", "correct", "takeover", "stop", "status")
 	options := map[string]string{"queue": "/a 排队", "side": "/a 插问", "correct": "更正一下，", "takeover": "/a 接管", "stop": "/a 停止", "status": "/a 状态"}
-	if e != nil || json.Unmarshal([]byte(reply), &out) != nil || options[out.Action] == "" {
+	if options[action] == "" {
 		return "没有取得有效建议，当前任务不变。"
 	}
-	return "建议使用「" + options[out.Action] + "」。当前任务不变。"
+	return "建议使用「" + options[action] + "」。当前任务不变。"
 }
 
 func (m *modelClient) listModels(ctx context.Context) string {

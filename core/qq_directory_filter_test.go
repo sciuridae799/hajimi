@@ -11,18 +11,18 @@ func TestNativeQQAndDirectoryReplay(t *testing.T) {
 	s := &SessionManager{config: &cfg, state: sessionState{Groups: []int64{42}}}
 	q := (&Chat{sessions: s}).QQ(t.Context())
 	e := QQEvent{Incoming: Incoming{UserID: 7, Channel: "qq"}, MessageID: 13}
-	for text, want := range map[string]string{"给我贴表情": "face:14", "qq原生的贴表情": "face:14", "发个捂脸": "face:264", "请给我发个QQ原生的捂脸表情": "face:264", "/a 表情 捂脸": "face:264", "/捂脸": "face:264"} {
+	for text, want := range map[string]string{"/a 表情 微笑": "face:14", "/a 表情 捂脸": "face:264", "/捂脸": "face:264"} {
 		e.Text = text
 		if r := <-q.Submit(e); r.Err != nil || r.Reply != "" || r.Native != want || len(r.Images) != 0 {
 			t.Fatal(text, r)
 		}
 	}
-	e.Text = "给这条消息贴个赞"
+	e.Text = "/a 回应 本条 赞"
 	if r := <-q.Submit(e); !strings.Contains(r.Reply, "私聊不能") || r.Native != "" {
 		t.Fatal(r)
 	}
 	e.Text = "发个捂脸表情包"
-	if got := naturalCommand(&part{QQEvent: e}); got != "/a 贴纸 捂脸" {
+	if got, ok := ParseIncoming(e.Incoming); !ok || got.Kind != Ask || got.Argument != e.Incoming.Text {
 		t.Fatal(got)
 	}
 	for _, text := range []string{"/捂脸", "[noquote] /捂脸", "解释 /捂脸", "「/捂脸」"} {

@@ -39,21 +39,13 @@ func (m Incoming) socialPrompt() string {
 	return s
 }
 
-// 句首独立呼名或直接对机器人说话才走呼名冷却。普通提到名字仍走概率分支。
+// 句首呼名只触发已有的插话机会和冷却。是否在叫自己、是否值得接话由模型判断。
 func namedQuestion(name, text string) bool {
 	name, text = strings.TrimSpace(name), strings.TrimSpace(text)
 	if name == "" || len(text) < len(name) || !strings.EqualFold(text[:len(name)], name) {
 		return false
 	}
-	raw := text[len(name):]
-	body := strings.TrimLeft(raw, " \t，,：:、！!")
-	if body == "" || strings.HasPrefix(body, "你") {
-		return true
-	}
-	if raw == body {
-		return strings.ContainsAny(body, "?？") || strings.HasSuffix(body, "吗") || strings.HasSuffix(body, "呢") || body == "在不在"
-	}
-	return !strings.HasPrefix(body, "/")
+	return !strings.HasPrefix(strings.TrimLeft(text[len(name):], " \t，,：:、！!"), "/")
 }
 
 // 保留原有白名单和随机分布，只对不适合插话的场景进一步收紧。

@@ -4,7 +4,7 @@ channel_backend = "qq_onebot"
 router_enabled = true  # 有任务在执行时，识别中文调度指令。关闭后普通消息排队。
 model_backend = "openai_api"  # 或 deepseek_api、claude_api
 # selectable_models = ["模型名"]  # 允许管理员切换的型号，按使用的服务填写
-# 角色模型、独立路由、运行时与单聊档案示例见 runtime-notes.md。
+# 角色模型、独立路由、运行时与单聊档案示例见 docs/runtime-notes.md。
 # default_model = "gpt-4o-mini"
 # group_default_model = "gpt-4o-mini"
 # guest_default_model = "gpt-4o-mini"
@@ -35,7 +35,7 @@ debounce_max_ms = 7000
 debounce_typing_extend_ms = 5500
 debounce_typing_max_ms = 20000
 
-# 普通群背景可按名单启用，托管群、单群限额和插话设置见 runtime-notes.md。
+# 普通群背景可按名单启用，托管群、单群限额和插话设置见 docs/runtime-notes.md。
 group_context_groups = []
 # group_forward_default_threshold = 200  # 群内长回复合并转发，默认 0 关闭
 group_context_default_limit = 30
@@ -76,7 +76,7 @@ timeout_secs = 120
 [deepseek]
 api_base = "https://api.deepseek.com/v1"
 model = "deepseek-flash"
-max_tokens = 4096
+# max_tokens = 0  # 省略或填 0 时遵循服务端默认值，正数指定单次生成上限
 max_history_messages = 60
 timeout_secs = 120
 

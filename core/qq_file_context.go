@@ -16,27 +16,8 @@ type fileContext struct {
 	hint    string
 }
 
-// 无明确指代时不推断沿用群。尤其不能把陌生群名后的“文件”当追问。
-var fileFollowup = regexp.MustCompile(`^(?:看看|查一下|帮我看|读一下|打开|下载|读取|分析|总结|对比|再看一下|那|再)? *(?:(?:这|那|同一|前一|上一)(?:个群|一?份|一?张|一个)|该群|刚才(?:的群|那|的)|刚刚那|还有谁|第[一二三四五六七八九十0-9]+[个份张项]|(?:重新读|再读|再查|再找|再算|继续(?:看|读|查)) *(?:$|[。？！?!]|这|那|它|刚才|第|上|下|后面|文件|附件)|打开它|合计|总价)`)
-var groupQuestion = regexp.MustCompile(`群|成员|精华|文件|附件|文档|报表|资料|名单|谁在|有谁|有哪些人|人数|多少人|管理员|聊了|讨论|聊天记录|消息记录`)
 var namedGroup = regexp.MustCompile(`群(?:号)?[ ：:]*([0-9]+)|([0-9]+) *(?:号)?群`)
 var multipleGroups = regexp.MustCompile(`(?:其他|其它|别的|另外?|所有|各|多个) *(?:一?个|一些|几个)?群|[0-9]+ *(?:和|与|及|、|,|，) *[0-9]+ *群|群(?:号)?[ ：:]*[0-9]+ *(?:和|与|及|、|,|，) *[0-9]+`)
-var contextGroup = regexp.MustCompile(`(?:这|那)个群|该群|刚才的群`)
-var differentScope = regexp.MustCompile("另一个群|其他群|别的群|换个群|换群|私聊|聊天记录|专用资料|本地目录|owner/")
-
-func (q *QQ) fileFollowup(m Incoming, session uint64) fileContext {
-	if !q.cfg.privateOwner(m) || len(m.refs) != 0 || len(m.media) != 0 || m.Card.URL != "" ||
-		differentScope.MatchString(m.Text) || !fileFollowup.MatchString(strings.TrimSpace(polite.ReplaceAllString(m.Text, ""))) ||
-		strings.Contains(contextGroup.ReplaceAllString(m.Text, ""), "群") {
-		return fileContext{}
-	}
-	v, _ := q.directory.Load(fileContextKey(m.UserID))
-	last, _ := v.(fileContext)
-	if last.group > 0 && last.session == session && time.Now().Before(last.until) && q.allowedGroup(last.group) {
-		return last
-	}
-	return fileContext{}
-}
 
 func (q *QQ) setFileContext(m Incoming, session uint64, group int64, hint string) {
 	if !q.cfg.privateOwner(m) {
@@ -85,31 +66,59 @@ func groupNumberInText(text string) (int64, bool) {
 }
 
 // 群号或完整群名只从管理员自己的任务正文中取得。第二个返回值表示不得回落到旧群。
-func (q *QQ) groupInQuestion(ctx context.Context, m Incoming) (int64, bool) {
+func (q *QQ) groupInQuestion(ctx context.Context, m Incoming, session uint64) (fileContext, bool) {
 	if !q.cfg.privateOwner(m) {
-		return 0, true
+		return fileContext{}, true
 	}
 	id, blocked := groupNumberInText(m.Text)
 	if blocked {
-		return 0, true
+		return fileContext{}, true
 	}
 	if m.jobGroup != nil {
 		if id > 0 && id != *m.jobGroup {
-			return 0, true
+			return fileContext{}, true
 		}
 		id := *m.jobGroup
-		return id, id < 0 || id > 0 && !q.allowedGroup(id)
+		return fileContext{group: id}, id < 0 || id > 0 && !q.allowedGroup(id)
 	}
 	if id != 0 {
-		return id, !q.allowedGroup(id)
+		return fileContext{group: id}, !q.allowedGroup(id)
 	}
-	if !groupQuestion.MatchString(m.Text) || strings.Contains(m.Text, "私聊") {
-		return 0, false
+	if m.lookup == nil || len(m.refs)+len(m.media) > 0 || m.Card.URL != "" || m.recentNote.URL != "" || shareURL.MatchString(m.Text) {
+		return fileContext{}, false
+	}
+	cfg := q.cfg.Live()
+	if !cfg.ManagedGroups && len(cfg.AllowedGroups) == 0 {
+		return fileContext{}, false
+	}
+	// 只让无工具的分类器看本轮原话，不发送群列表、目录或历史。模型不能给出群号。
+	model := q.chat.model.classifier(&turn{ctx: ctx, msg: m})
+	if model == nil {
+		return fileContext{}, false
+	}
+	v, _ := q.directory.Load(fileContextKey(m.UserID))
+	last, _ := v.(fileContext)
+	follow := session != 0 && last.session == session && last.group > 0 && time.Now().Before(last.until) && q.allowedGroup(last.group)
+	rules := "只有明确指定具体群名并要求查询该群时选 named。私聊、无关或不确定选 none。"
+	options := []string{"named", "none"}
+	if follow {
+		rules += "刚查过群资料。明确接着上次群查询、继续同一群或引用上次文件时选 previous。出现新群名、切换目标或指代不清不能选 previous。"
+		options = append(options, "previous")
+	}
+	switch model.classify(ctx, rules, m.Text, options...) {
+	case "previous":
+		if follow {
+			return last, false
+		}
+		return fileContext{}, true
+	case "named":
+	default:
+		return fileContext{}, false
 	}
 	result, ok := requestAPI(ctx, m.lookup, "get_group_list", object{})
 	rows, valid := result.([]any)
 	if !ok || !valid {
-		return 0, strings.Contains(m.Text, "群")
+		return fileContext{}, true
 	}
 	var found int64
 	for _, v := range rows {
@@ -120,9 +129,9 @@ func (q *QQ) groupInQuestion(ctx context.Context, m Incoming) (int64, bool) {
 			continue
 		}
 		if !q.allowedGroup(id) || found != 0 && found != id {
-			return 0, true
+			return fileContext{}, true
 		}
 		found = id
 	}
-	return found, false
+	return fileContext{group: found}, found == 0
 }

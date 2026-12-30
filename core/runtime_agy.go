@@ -130,7 +130,7 @@ func (d *runtimeTurn) agy(ctx context.Context, r driverRequest) (string, error) 
 		if json.Unmarshal(out, &result) != nil || result.Status != "" && result.Status != "SUCCESS" {
 			return "", errors.New("AGY 路由未返回有效结果")
 		}
-		if routeAction(string(result.Structured)) != "" {
+		if len(result.Structured) > 0 && string(result.Structured) != "null" {
 			return string(result.Structured), nil
 		}
 		return result.Response, nil

@@ -30,11 +30,11 @@ func TestPublicShares(t *testing.T) {
 		t.Fatal("未提及不应触发访问")
 	}
 	page := `<html><meta name="description" content="网站占位"><script>window.__INITIAL_STATE__={"unused":undefined,"note":{"noteDetailMap":{"abc":{"note":{"title":"验证码的用处","desc":"确实写了:undefined","user":{"nickname":"小海"},"imageList":[{"urlDefault":"http://img.xhscdn.com/1.jpg"},{"urlDefault":"https://example.org/tracker"},{"infoList":[{"url":"//img.xhscdn.com/2.jpg"}]}]}}}}}</script></html>`
-	note, e := parsePublicNote(strings.NewReader(page), "abc")
+	note, e := parseNotePage(strings.NewReader(page), "abc")
 	if e != nil || note.Description != "确实写了:undefined" || note.Author != "小海" || !slices.Equal(note.Images, []string{"https://img.xhscdn.com/1.jpg", "https://img.xhscdn.com/2.jpg"}) {
 		t.Fatalf("笔记读取错误 %+v %v", note, e)
 	}
-	if _, e = parsePublicNote(strings.NewReader(`<title>安全验证</title><meta name="description" content="请继续">`), "abc"); e == nil {
+	if _, e = parseNotePage(strings.NewReader(`<title>安全验证</title><meta name="description" content="请继续">`), "abc"); e == nil {
 		t.Fatal("验证页不能当正文")
 	}
 	if idx, e := orderedIndices("1,3-5，3 6-10"); e != nil || idx != "1,3,4,5,6,7" {
@@ -161,11 +161,11 @@ print("示例笔记正文")
 
 func TestXHSMobileNote(t *testing.T) {
 	page := `<meta property="og:description" content="卡片摘要"><script>window.__INITIAL_STATE__={"other":new Map([]),"extra":new Set([]),"noteData":{"data":{"noteData":{"noteId":"abc","desc":"完整正文，保留 new Map([]) 和 undefined","user":{"nickName":"示例"}}}}}</script>`
-	n, err := parsePublicNote(strings.NewReader(page), "abc")
+	n, err := parseNotePage(strings.NewReader(page), "abc")
 	if err != nil || n.Author != "示例" || n.Description != "完整正文，保留 new Map([]) 和 undefined" {
 		t.Fatal(n, err)
 	}
-	if n, _ := parsePublicNote(strings.NewReader(page), "other"); n.Author != "" || strings.Contains(n.Description, "完整正文") {
+	if n, _ := parseNotePage(strings.NewReader(page), "other"); n.Author != "" || strings.Contains(n.Description, "完整正文") {
 		t.Fatal("错用了另一条笔记")
 	}
 }

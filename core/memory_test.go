@@ -32,31 +32,31 @@ func TestLearnedMemoryIsolation(t *testing.T) {
 	if got := controls("记忆管理 列表"); strings.Count(got, "\n") != 5 {
 		t.Fatal(got)
 	}
-	check(private, "推荐一种饮料", "乌龙茶", "小林")
-	check(private, "我和谁一起工作？", "小林", "阿文")
+	check(private, "偏好 饮料", "乌龙茶", "小林")
+	check(private, "同事", "小林", "阿文")
 	check(private, "小林和我是什么关系？", "同事", "阿文")
-	check(private, "我养的毛孩子叫什么？", "团子", "阿文")
-	check(Incoming{Channel: "qq", UserID: 102}, "我叫什么？", "", "小雨")
+	check(private, "猫", "团子", "阿文")
+	check(Incoming{Channel: "qq", UserID: 102}, "称呼", "", "小雨")
 	group := Incoming{Channel: "qq", UserID: 101, IsGroup: true, AtBot: true, GroupID: 51}
-	check(group, "我叫什么？", "", "小雨")
+	check(group, "称呼", "", "小雨")
 	gkey, _ := group.chatKey()
 	if err := cfg.capture(group, gkey, extractFacts("我叫小墨，小林是我的同事", true)); err != nil {
 		t.Fatal(err)
 	}
-	check(group, "我叫什么？", "小墨", "小雨")
+	check(group, "称呼", "小墨", "小雨")
 	check(group, "小林是谁？", "", "小林")
 	group.UserID = 102
-	check(group, "我叫什么？", "", "小墨")
+	check(group, "称呼", "", "小墨")
 	group.UserID = 101
 	group.GroupID = 52
-	check(group, "我叫什么？", "", "小墨")
+	check(group, "称呼", "", "小墨")
 	controls("记忆管理 关闭")
 	check(private, "我的称呼", "", "小雨")
 	controls("记忆管理 开启")
 	if err := cfg.capture(private, key, extractFacts("我现在不喜欢乌龙茶了", false)); err != nil {
 		t.Fatal(err)
 	}
-	check(private, "推荐一种饮料", "不喜欢", "喝乌龙茶")
+	check(private, "偏好 饮料", "不喜欢", "喝乌龙茶")
 	controls("记忆管理 删除 小林")
-	check(private, "我和谁一起工作？", "", "小林")
+	check(private, "同事", "", "小林")
 }

@@ -72,7 +72,7 @@ func (f *configFeed) refresh() {
 func (c Config) liveFields(v Config) (Config, error) {
 	// 模型名称、生成参数和流式传输随下一轮生效。端点、密钥和执行器仍需重新启动。
 	for dst, src := range map[*ModelConfig]ModelConfig{&c.OpenAI: v.OpenAI, &c.DeepSeek: v.DeepSeek, &c.Claude: v.Claude} {
-		if (src.Model == "" && dst.Model != "") || src.MaxTokens < 1 || src.MaxHistoryMessages < 2 || src.TimeoutSecs <= 0 || src.TimeoutSecs > 3600 || src.Temperature != nil && (*src.Temperature < 0 || *src.Temperature > 2) {
+		if (src.Model == "" && dst.Model != "") || src.MaxTokens < 0 || (src.MaxTokens == 0 && dst != &c.DeepSeek) || src.MaxHistoryMessages < 2 || src.TimeoutSecs <= 0 || src.TimeoutSecs > 3600 || src.Temperature != nil && (*src.Temperature < 0 || *src.Temperature > 2) {
 			return Config{}, errors.New("模型参数超出范围，保留上次有效版本。")
 		}
 		dst.Model, dst.MaxTokens, dst.MaxHistoryMessages, dst.Temperature, dst.Stream, dst.TimeoutSecs = src.Model, src.MaxTokens, src.MaxHistoryMessages, src.Temperature, src.Stream, src.TimeoutSecs

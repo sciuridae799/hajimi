@@ -4,15 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"time"
 )
-
-var recentPictureQuestion = regexp.MustCompile(`(?:这|那|刚|上一|上面|前面|发的|看看|看下|看一下).{0,10}(?:图|照片|截图|表情包)|(?:图|照片|表情包)(?:里|上|中|呢|有什么|是什么|咋样|如何)|(?:识图|读图|看图|评价一下这张|这张是什么)`)
-
-var regexpPictureReference = regexp.MustCompile(`图|照片|表情包|张`)
-var comparePictures = regexp.MustCompile(`(?:[几两二三四五六七八多各每2-8]张|组图|哪张|对比|比较|差异|区别|异同|分别|前后两)`)
 
 // 插话抽中后才取图。即使首段是图片，也不把同条的文件、语音等带入模型。
 func asidePicture(fetch MediaSource) MediaSource {
@@ -30,10 +24,6 @@ func asidePicture(fetch MediaSource) MediaSource {
 	}
 }
 
-func (m Incoming) asksForRecentImage() bool {
-	return m.IsGroup && (m.AtBot || m.ReplyToBot) && !m.proactive && len(m.media) == 0 && len(m.refs) == 0 && (recentPictureQuestion.MatchString(m.Text) || comparePictures.MatchString(m.Text) && regexpPictureReference.MatchString(m.Text))
-}
-
 func (l line) recentPicture() bool {
 	age := time.Since(l.stamp)
 	return l.id != 0 && (l.kind == "image" || l.kind == "sticker" || l.kind == "mface") && age >= -time.Second && age <= 30*time.Minute
@@ -45,7 +35,8 @@ func (g *groupLog) attachRecentPictures(m *Incoming) {
 		m.Card.URL != "" || m.recentNote.URL != "" || shareURL.MatchString(m.Text) {
 		return
 	}
-	explicit := m.asksForRecentImage()
+	// 模型只看到同一人、同一群、时限内的图片编号，决定是否真的读取。
+
 	m.recentPictures = []line{}
 	for i := len(g.lines) - 1; i >= 0 && len(m.recentPictures) < maxTurnAttachments; i-- {
 		l := g.lines[i]
@@ -58,9 +49,7 @@ func (g *groupLog) attachRecentPictures(m *Incoming) {
 		if l.recentPicture() {
 			m.recentPictures = append(m.recentPictures, line{id: l.id, user: l.user, serial: l.serial, stamp: l.stamp, kind: l.kind})
 		}
-		if !explicit {
-			break // 非明确追问只在本人上一条是图片时提供工具。
-		}
+
 	}
 }
 
@@ -84,15 +73,12 @@ func (s *qqReadScope) visibleImage(id int64) (line, bool) {
 		if l.recentPicture() && (!m.proactive || time.Since(l.stamp) <= 5*time.Minute) && (id == 0 || id == l.id) {
 			return l, true
 		}
-		// 没有明确指图时，只提供紧接本人图片的只读工具，不自动读取。
-		if !m.proactive && !m.asksForRecentImage() {
-			break
-		}
+
 	}
 	return line{}, false
 }
 
-func (s *qqReadScope) viewImage(id int64) string {
+func (s *qqReadScope) viewImage(id int64, compare bool) string {
 	const missing = "图片不可用，请勿猜测图中内容。"
 	l, ok := s.visibleImage(id)
 	if !ok || id == 0 || s.client == nil || !s.seen[id] && s.msg.recentPictures == nil {
@@ -100,7 +86,7 @@ func (s *qqReadScope) viewImage(id int64) string {
 	}
 	m := s.msg
 	batch := []line{l}
-	if !m.proactive && comparePictures.MatchString(m.Text) {
+	if !m.proactive && compare {
 		for _, prev := range m.imageContext() {
 			if len(batch) >= maxTurnAttachments {
 				break

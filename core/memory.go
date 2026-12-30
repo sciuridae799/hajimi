@@ -172,7 +172,7 @@ func (cfg Config) capture(m Incoming, key string, facts []memoryFact) error {
 		}
 		book.Facts = slices.DeleteFunc(book.Facts, func(old memoryFact) bool {
 			if f.Kind == "偏好" && old.Kind == "偏好" {
-				return strings.EqualFold(preferenceValue(f.Value), preferenceValue(old.Value)) || f.Name == "最喜欢" && old.Name == "最喜欢" && memoryTopic(f.Value, old.Value)
+				return strings.EqualFold(preferenceValue(f.Value), preferenceValue(old.Value))
 			}
 			return old.Kind == f.Kind && old.Name == f.Name
 		})

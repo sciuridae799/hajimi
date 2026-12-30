@@ -87,7 +87,18 @@ func TestCorrectionDuringAttachment(t *testing.T) {
 	var loads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		payload, _ := io.ReadAll(r.Body)
-		if !strings.Contains(string(payload), "再短点") || !strings.Contains(string(payload), "收到语音资料") {
+		if strings.Contains(string(payload), "连续发来的两段话") {
+			json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": `{"action":"interrupt"}`}}}})
+			return
+		}
+		if !strings.Contains(string(payload), "再短点") {
+			select {
+			case <-r.Context().Done():
+			case <-ctx.Done():
+			}
+			return
+		}
+		if !strings.Contains(string(payload), "收到语音资料") {
 			t.Error("原材料和补充应一起提交")
 		}
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"已压缩"}}]}`)

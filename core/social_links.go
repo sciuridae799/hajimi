@@ -197,7 +197,7 @@ func (cfg *Config) socialTask(t *turn, m *modelClient, source, raw, arg string) 
 		return "请附上" + source + "的公开内容链接。", nil
 	}
 	request := shareRequest(arg, raw)
-	original := shareTextOnly(t, request) || wantsNoteText(request)
+	original := shareTextOnly(t, request)
 	body, err := cfg.readSocial(t, source, raw, request, !original)
 	if errors.Is(err, context.Canceled) {
 		return "", err

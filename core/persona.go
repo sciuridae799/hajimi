@@ -83,7 +83,7 @@ func (cfg Config) systemPrompt(msg Incoming, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	query := memoryQuery(msg.Text)
+	query := msg.Text
 	shared = recallMarkdown(query, shared)
 	if len(shared) > 0 {
 		sections = append(sections, "<memory>\n"+strings.Join(shared, "\n\n")+"\n</memory>")
@@ -300,7 +300,7 @@ func (cfg Config) searchNotes(m Incoming, query string) string {
 	}
 	var matches []string
 	add := func(scope, s string) {
-		if len(matches) < 20 && (strings.Contains(strings.ToLower(s), query) || memoryTopic(query, s)) {
+		if len(matches) < 20 && (strings.Contains(strings.ToLower(s), query) || len(relevant(query, []string{s}, 1)) > 0) {
 			matches = append(matches, scope+" "+clip(s, 350))
 		}
 	}

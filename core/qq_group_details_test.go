@@ -33,7 +33,7 @@ func TestQQGroupDetails(t *testing.T) {
 		m.Text = line
 		return (<-q.Submit(QQEvent{Incoming: m, Lookup: lookup})).Reply
 	}
-	for line, want := range map[string]string{"看看群公告": "[置顶] [1 张图] 周五开会", "龙王是谁": "龙井（2 天）", "/a QQ 荣誉 快乐": "毛峰", "/a QQ 活跃 --limit 1": "乙　等级 18　入群 2023", "/a QQ 活跃 --offset 1": "最后发言 --"} {
+	for line, want := range map[string]string{"/a QQ 公告": "[置顶] [1 张图] 周五开会", "/a QQ 荣誉 龙王": "龙井（2 天）", "/a QQ 荣誉 快乐": "毛峰", "/a QQ 活跃 --limit 1": "乙　等级 18　入群 2023", "/a QQ 活跃 --offset 1": "最后发言 --"} {
 		if got := ask(line); !strings.Contains(got, want) || strings.Contains(got, "别群") || strings.Contains(got, "secret") {
 			t.Fatal(line, got)
 		}
@@ -52,7 +52,7 @@ func TestQQGroupDetails(t *testing.T) {
 		t.Fatal(got)
 	}
 	results["get_group_honor_info"] = object{"group_id": 42}
-	if got := ask("看看群 42 的荣誉"); !strings.Contains(got, "暂未返回") {
+	if got := ask("/a QQ 荣誉 42"); !strings.Contains(got, "暂未返回") {
 		t.Fatal(got)
 	}
 }

@@ -32,6 +32,7 @@ type SessionResult struct {
 	DeliverySerial uint64
 	Layout         string
 	Inline         []inlineAction
+	shareRead      bool
 	chatReply      bool
 	sourceQuote    int64
 	Verbatim       bool
@@ -107,8 +108,8 @@ type sessionState struct {
 	Groups        []int64                `json:"managed_groups,omitempty"`
 	Blocked       []int64                `json:"blocked_users,omitempty"`
 	// 兼容旧文件，默认第一项为当前会话。/a new 只解除绑定，保留原有列表。
-	Detached map[string]bool `json:"detached,omitempty"`
-	Chats map[string][]Session `json:"chats"`
+	Detached map[string]bool      `json:"detached,omitempty"`
+	Chats    map[string][]Session `json:"chats"`
 }
 
 // SessionManager 由使用同一状态文件的所有渠道共享。

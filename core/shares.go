@@ -78,7 +78,7 @@ func detectShare(text string) string {
 	}
 	if raw := firstPublicURL(text); raw != "" {
 		rest := shareRequest(text, raw)
-		if rest == "" || pageQuestion.MatchString(rest) {
+		if rest == "" {
 			return "page"
 		}
 	}
@@ -180,16 +180,10 @@ func (n *publicNote) populate(d map[string]any) {
 // 网页公开的状态里可能有 undefined。只替换字符串之外的值，不改写笔记原文。
 var undefinedValue = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|\bundefined\b|new (?:Map|Set)\(\[\]\)`)
 
-func parsePublicNote(input io.Reader, noteID string) (publicNote, error) {
-	return parseNotePage(input, noteID, false)
-}
-func parseNotePage(input io.Reader, noteID string, strict bool) (publicNote, error) {
+func parseNotePage(input io.Reader, noteID string) (publicNote, error) {
 	z := html.NewTokenizer(io.LimitReader(input, 6<<20))
 	var note publicNote
-	meta := map[string]string{}
-	var previews []string
 	tag := ""
-	title := ""
 	matched := false
 	for {
 		typ := z.Next()
@@ -203,28 +197,6 @@ func parseNotePage(input io.Reader, noteID string, strict bool) (publicNote, err
 		if typ == html.StartTagToken || typ == html.SelfClosingTagToken {
 			tok := z.Token()
 			tag = tok.Data
-			if tag != "meta" {
-				continue
-			}
-			var key, value string
-			for _, a := range tok.Attr {
-				switch a.Key {
-				case "property", "name", "itemprop":
-					key = strings.ToLower(a.Val)
-				case "content":
-					value = strings.TrimSpace(a.Val)
-				}
-			}
-			if key == "og:image" || key == "image" {
-				previews = append(previews, value)
-			}
-			if key != "" && value != "" {
-				meta[key] = value
-			}
-			continue
-		}
-		if typ == html.TextToken && tag == "title" {
-			title = string(z.Text())
 			continue
 		}
 		if typ != html.TextToken || tag != "script" {
@@ -252,9 +224,6 @@ func parseNotePage(input io.Reader, noteID string, strict bool) (publicNote, err
 				continue
 			}
 		}
-		if !strict && (obj["@type"] == "Article" || obj["@type"] == "SocialMediaPosting" || obj["@type"] == "VideoObject") {
-			note.populate(obj)
-		}
 		// XHS-Downloader 的手机分享页路径，与桌面版的 noteDetailMap 并存。
 		mobile := dict(dict(dict(obj["noteData"])["data"])["noteData"])
 		if id := field(mobile, "noteId"); id != "" && (noteID == "" || id == noteID) {
@@ -273,50 +242,10 @@ func parseNotePage(input io.Reader, noteID string, strict bool) (publicNote, err
 			note.populate(d)
 		}
 	}
-	if strict {
-		if !matched || noteID == "" || note.Description == "" && len(note.Images) == 0 && note.Video == "" {
-			return publicNote{}, errors.New("没有匹配到该笔记的公开内容")
-		}
-		return note, nil
-	}
-	if note.Title == "" {
-		note.Title = fieldString(meta, "og:title", "title")
-		if note.Title == "" {
-			note.Title = title
-		}
-	}
-	if note.Description == "" {
-		note.Description = fieldString(meta, "og:description", "description")
-	}
-	if note.Author == "" {
-		note.Author = meta["author"]
-	}
-	note.addVideo(fieldString(meta, "og:video:secure_url", "og:video:url", "og:video"))
-	if len(note.Images) == 0 {
-		for _, src := range previews {
-			note.addImage(src)
-		}
-	}
-	for _, v := range []string{"安全验证", "验证码", "访问受限", "验证后继续", "登录后查看", "页面不存在", "发现美好生活", "笔记已删除", "内容暂时无法查看"} {
-		if !matched && (strings.Contains(note.Title, v) || len(note.Description) < 200 && strings.Contains(note.Description, v)) {
-			return publicNote{}, errors.New("页面未返回可公开读取的笔记")
-		}
-	}
-	if !matched && (note.Title == "小红书" || note.Title == "小红书 - 你的生活指南") {
-		return publicNote{}, errors.New("仅有网站首页")
-	}
-	if note.Description == "" && len(note.Images) == 0 && note.Video == "" {
-		return publicNote{}, errors.New("没有笔记正文")
+	if !matched || noteID == "" || note.Description == "" && len(note.Images) == 0 && note.Video == "" {
+		return publicNote{}, errors.New("没有匹配到该笔记的公开内容")
 	}
 	return note, nil
-}
-func fieldString(m map[string]string, keys ...string) string {
-	for _, k := range keys {
-		if m[k] != "" {
-			return m[k]
-		}
-	}
-	return ""
 }
 func sameNote(raw, id string) bool {
 	u, e := pageURL(raw)
@@ -340,7 +269,7 @@ func getNote(ctx context.Context, raw string) (publicNote, error) {
 	if !sameNote(raw, id) {
 		return publicNote{}, errors.New("笔记编号不匹配")
 	}
-	return parseNotePage(resp.Body, id, true)
+	return parseNotePage(resp.Body, id)
 }
 
 func imageIndices(raw string) ([]int, error) {
@@ -456,7 +385,7 @@ func (cfg *Config) readSharedNote(ctx context.Context, dir, raw string) (result 
 	}
 	if html, ok := fields["fallbackHTML"].(string); ok {
 		source = "page_fallback"
-		return parseNotePage(strings.NewReader(html), field(fields, "noteId"), true)
+		return parseNotePage(strings.NewReader(html), field(fields, "noteId"))
 	}
 	var n publicNote
 	n.populate(fields)
@@ -492,6 +421,9 @@ func (cfg *Config) noteTask(t *turn, m *modelClient, dir, raw, arg string) (stri
 	}
 	request := shareRequest(arg, raw)
 	verb, rest := splitWord(request)
+	if t.msg.qq != nil && !strings.HasPrefix(strings.TrimSpace(t.msg.Text), "/a ") {
+		verb = ""
+	}
 	if verb == "抽帧" || verb == "下载" && note.Video != "" {
 		if note.Video == "" {
 			return "公开页没有提供可以读取的视频。可以直接上传视频抽帧。", nil
@@ -527,7 +459,7 @@ func (cfg *Config) noteTask(t *turn, m *modelClient, dir, raw, arg string) (stri
 		}
 		return fmt.Sprintf("已读到 %d 张笔记图片。", len(t.extraImages)), nil
 	}
-	if wantsNoteText(request) {
+	if request == "原文" {
 		return publicShareHistory(note.describe()), nil
 	}
 	ids := sharePhotoIndices(request)
@@ -556,16 +488,9 @@ func (cfg *Config) noteTask(t *turn, m *modelClient, dir, raw, arg string) (stri
 	return answerNote(t, m, request, body, strings.Join(publicText, "\n"))
 }
 
-// 明确索取全文才跳过模型。含“分析全文”“不要发原文”等限定时仍按问题作答。
-var noteTextRequest = regexp.MustCompile(`^(?:请|麻烦|帮我|给我|我想看|想要|我要|只要|直接|发|给|贴|看|一下|下|把|这篇|这条|笔记|小红书|的| )*(?:原文|全文)(?:发|给我|看|贴|一下|出来|吧|[ ?？。！!])*$`)
-
-func wantsNoteText(request string) bool {
-	return noteTextRequest.MatchString(strings.TrimSpace(request))
-}
-
 // xhsscope 的输出是当前对话的阅读材料。原文只在明确索取时直接发送。
 func answerNote(t *turn, m *modelClient, request, body, publicText string) (string, error) {
-	if wantsNoteText(request) {
+	if request == "原文" {
 		return body, nil
 	}
 	return answerPublicShare(t, m, "小红书笔记", request, body, publicText)
@@ -780,35 +705,4 @@ func pictureBlocks(t *turn, m *modelClient, prompt string) []object {
 	}
 	t.extraImages = nil
 	return blocks
-}
-
-func shareAction(source, request string) string {
-	head, _ := splitWord(request)
-	switch head {
-	case "下载", "图片", "抽帧", "音频", "看图", "原文", "视频", "搜索", "用户", "投稿":
-		return ""
-	}
-	if strings.Contains(request, "不要") || strings.Contains(request, "不用") || strings.Contains(request, "别发") {
-		return ""
-	}
-	asks := func(keys ...string) bool {
-		for _, key := range keys {
-			if strings.Contains(request, key) {
-				return true
-			}
-		}
-		return false
-	}
-	switch source {
-	case "bili", "B站", "抖音", "douyin":
-		switch {
-		case asks("抽帧", "截几帧", "截个图", "关键帧"):
-			return "抽帧"
-		case asks("听听", "听一下", "听下", "语音转写", "提取音频") || (source == "bili" || source == "B站") && asks("说了什么", "说了啥"):
-			return "音频"
-		case asks("画面里", "看看画面", "分析画面", "视频讲了什么", "视频说的什么", "总结这个视频", "总结下视频", "视频里有什么"):
-			return "分析画面"
-		}
-	}
-	return ""
 }

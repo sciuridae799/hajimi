@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -217,14 +216,12 @@ func collectPictures(t *turn, dir string) {
 	})
 }
 
-var renderRequest = regexp.MustCompile(`(?i)出图|排版|渲染|海报|卡片|名片|长图|图表|流程图|图片|做.{0,8}图|生成.{0,8}图|画.{0,8}图|HTML`)
-
 // 只把本轮沙箱 out 目录中的校验后图片附在原私聊。模型不能指定宿主机路径或接收者。
-func (t *turn) renderHTML(args json.RawMessage) string {
+func (s toolScope) renderHTML(args json.RawMessage) string {
+	t := s.renderTurn
 	var arg struct{ HTML string }
 	if t.msg.qq == nil || !t.msg.qq.cfg.privateOwner(t.msg) || t.ctx.Err() != nil || len(t.extraImages) != 0 ||
-		!renderRequest.MatchString(t.msg.Text) ||
-		json.Unmarshal(args, &arg) != nil || strings.TrimSpace(arg.HTML) == "" || len(arg.HTML) > 64000 {
+		json.Unmarshal(args, &arg) != nil || strings.TrimSpace(arg.HTML) == "" || len(arg.HTML) > 64000 || !s.confirmed("render_html") {
 		return "本轮不能生成该图片。"
 	}
 	render := &turn{ctx: t.ctx, msg: t.msg, cmd: Command{Platform, "排版 " + arg.HTML}}
@@ -243,20 +240,39 @@ func (cfg *Config) platform(t *turn, m *modelClient) (string, error) {
 	verb, rest := splitWord(arg)
 	_, raw := findShare(arg)
 	var discussion string
+	both := false
 	// 只看原始消息的明确请求。小红书公开配图单独受 xhs_images 控制。
 	if raw != "" {
 		request := shareRequest(arg, raw)
-		if op := discussionAction(source, request, raw); op != "" {
-			verb, rest = op, raw
-			if request != "" && !discussionRequest.MatchString(request) {
+		intent := cfg.shareIntent(t, m, source, request)
+		switch intent {
+		case "body":
+			verb, rest = "info", raw
+		case "original":
+			verb, rest, arg = "原文", raw, "原文 "+raw
+		case "audio", "frames", "visual":
+			verb, rest = map[string]string{"audio": "音频", "frames": "抽帧", "visual": "分析画面"}[intent], raw
+		case "comments", "comments_raw", "danmaku", "danmaku_raw", "both":
+			verb, rest, both = "评论", raw, intent == "both"
+			if intent == "danmaku" || intent == "danmaku_raw" {
+				verb = "弹幕"
+			}
+			if !strings.HasSuffix(intent, "_raw") {
 				discussion = request
 			}
-		} else if op := shareAction(source, request); op != "" {
-			verb, rest = op, raw
-		} else if strings.HasPrefix(cleanShare(arg), raw) {
-			switch action, suffix := splitWord(request); action {
-			case "抽帧", "音频", "图片", "下载", "看图", "原文":
-				verb, rest = action, strings.TrimSpace(suffix+" "+raw)
+		default:
+			// 只解析显式指令参数和无附言的动态链接，不从自然语言猜媒体操作。
+			if request == "" && (source == "bili" || source == "B站") {
+				if u, e := pageURL(raw); e == nil && (u.Hostname() == "t.bilibili.com" || strings.HasPrefix(u.Path, "/opus/")) {
+					verb, rest = "动态", raw
+				}
+			} else if strings.HasPrefix(strings.TrimSpace(t.msg.Text), "/") || t.msg.qq == nil {
+				switch action, suffix := splitWord(request); action {
+				case "抽帧", "音频", "图片", "下载", "看图", "原文", "评论", "热评", "评论区", "弹幕", "动态":
+					verb, rest = action, strings.TrimSpace(suffix+" "+raw)
+				}
+			} else if request != "" && t.msg.Channel == "qq" {
+				return "没能确认要读取哪一部分，请重试或用 /a 指定。", nil
 			}
 		}
 	}
@@ -266,7 +282,7 @@ func (cfg *Config) platform(t *turn, m *modelClient) (string, error) {
 	}
 	defer removeMedia(dir)
 	if discussion != "" {
-		return cfg.discussionAnswer(t, m, dir, source, raw, discussion, verb)
+		return cfg.discussionAnswer(t, m, dir, source, raw, discussion, verb, both)
 	}
 	run := func(tool string, args ...string) (string, error) { return cfg.scope(t.ctx, dir, tool, args...) }
 	scoped := func(tool string, args ...string) (string, error) {

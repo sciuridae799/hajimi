@@ -41,7 +41,7 @@ func TestShareContext(t *testing.T) {
 				q.mu.Unlock()
 			}
 			cmd, _ := ParseIncoming(m)
-			if m.noteMessage != 123 || m.Card.URL != raw || cmd.Kind != Platform || !slices.Equal(sharePhotoIndices(shareRequest(m.Text, raw)), tc.ids) {
+			if m.noteMessage != 123 || m.recentNote.URL != raw || m.Card.URL != "" || cmd.Kind != Ask || cmd.Argument != tc.q || !slices.Equal(sharePhotoIndices(shareRequest(m.Text, raw)), tc.ids) {
 				t.Errorf("group=%v %s %v", group, tc.q, m.noteMessage)
 			}
 		}
@@ -59,18 +59,18 @@ func TestShareContext(t *testing.T) {
 	}
 }
 func TestShareEvidence(t *testing.T) {
-	for input, want := range map[string]string{"评论和弹幕哪个好笑": "评论", "不要看评论，只看弹幕": "弹幕", "评论区先别看，只要原文": "", "不要看弹幕，看下评论区": "评论", "只看正文": ""} {
-		if got := discussionAction("bili", input, ""); got != want {
+	for input, want := range map[string]string{"评论和弹幕哪个好笑": "both", "不要看评论，只看弹幕": "danmaku", "评论区先别看，只要原文": "original", "不要看弹幕，看下评论区": "comments", "只看正文": "body"} {
+		if got := classifyShare(t, "bili", input, want); got != want {
 			t.Errorf("%s 得到 %s", input, got)
 		}
 	}
 	page := "<script>window.__INITIAL_STATE__=" + `{"note":{"noteDetailMap":{"abc":{"note":{"noteId":"abc","desc":"正确内容"}},"def":{"note":{"noteId":"def","desc":"推荐页"}}}}}` + "</script>"
-	n, e := parseNotePage(strings.NewReader(page), "abc", true)
+	n, e := parseNotePage(strings.NewReader(page), "abc")
 	if e != nil || n.Description != "正确内容" {
 		t.Fatal(e)
 	}
 	for _, p := range []string{page, `<meta name="description" content="推荐商品">`} {
-		if _, e := parseNotePage(strings.NewReader(p), "other", true); e == nil {
+		if _, e := parseNotePage(strings.NewReader(p), "other"); e == nil {
 			t.Fatal("不匹配的页面")
 		}
 	}

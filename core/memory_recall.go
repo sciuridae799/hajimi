@@ -9,66 +9,7 @@ import (
 	"strings"
 )
 
-// 先按身份筛选，再以概念与原词共同排序。完全本地，不向其他服务发送记忆。
-var memoryConcepts = [][]string{
-	{"姓名", "名字", "称呼", "昵称", "网名", "我叫", "叫我", "叫什么", "我是谁", "怎么叫"},
-	{"口味", "饮食", "吃饭", "晚饭", "晚餐", "早餐", "午饭", "午餐", "夜宵", "吃", "菜", "川味", "辣", "火锅", "面条", "米饭", "甜食", "披萨", "海鲜", "香菜", "花生", "外卖", "水果", "榴莲", "素食", "素菜", "羊肉", "牛肉"},
-	{"饮品", "喝", "饮料", "点单", "奶茶", "咖啡", "拿铁", "美式", "绿茶", "红茶", "果汁", "可乐", "豆浆", "乌龙茶", "柠檬水", "抹茶", "龙井", "普洱", "茉莉花茶", "气泡水", "解渴", "饮用"},
-	{"运动", "锻炼", "健身", "球类", "打球", "跑步", "游泳", "羽毛球", "篮球", "网球", "足球", "乒乓球", "爬山", "骑行", "徒步"},
-	{"消遣", "爱好", "业余", "休闲", "兴趣", "空闲", "闲暇", "娱乐"},
-	{"编程", "写代码", "开发", "程序", "技术栈", "编译", "语言", "写程序", "敲代码", "golang", "python", "rust", "java", "typescript", "c++", "javascript", "go"},
-	{"读书", "阅读", "看书", "书籍", "小说", "文学"},
-	{"影视", "影片", "电影", "看剧", "追剧", "电视剧"},
-	{"音乐", "听歌", "歌曲", "乐队", "歌手", "演唱会"},
-	{"游戏", "打机", "手游", "明日方舟", "玩什么", "玩啥"},
-	{"宠物", "养的", "宠物名", "小动物", "毛孩子", "猫", "狗"},
-	{"交流", "表达", "语气", "回复", "回答", "简洁", "简短", "直接", "精简", "精炼", "详细", "短句", "简明", "长篇"},
-	{"家人", "亲人", "家里", "父母", "爸爸", "妈妈", "父亲", "母亲", "哥哥", "姐姐", "弟弟", "妹妹"},
-	{"同事", "同僚", "同一个公司", "共事", "一起工作", "同一公司", "同单位"},
-	{"朋友", "好友", "好朋友", "伙伴", "朋友们"},
-	{"同学", "同窗", "同班", "一块上学", "一起上学"},
-	{"室友", "舍友", "合租", "一起住", "同寝"},
-	{"关系", "跟我什么", "和我什么", "谁是", "是什么人", "是谁"},
-	{"不喜欢", "不爱", "讨厌", "忌口", "不吃", "不喝", "避开", "别点", "不要点"},
-	{"学习", "正在学", "在学", "学什么", "学啥", "主修", "专业"},
-}
-
-func conceptWords(s string, words []string) bool {
-	for _, w := range words {
-		if w == "go" {
-			if strings.Contains(s, w) && terms(s)[w] {
-				return true
-			}
-			continue
-		}
-		if strings.Contains(s, w) {
-			return true
-		}
-	}
-	return false
-}
-func memoryTopic(a, b string) bool {
-	a, b = strings.ToLower(a), strings.ToLower(b)
-	for _, words := range memoryConcepts {
-		if conceptWords(a, words) && conceptWords(b, words) {
-			return true
-		}
-	}
-	return false
-}
-func memoryQuery(text string) string {
-	var expanded strings.Builder
-	expanded.WriteString(text)
-	s := strings.ToLower(text)
-	for _, words := range memoryConcepts {
-		if conceptWords(s, words) {
-			expanded.WriteString(" ")
-			expanded.WriteString(strings.Join(words, " "))
-		}
-	}
-	return expanded.String()
-}
-
+// 模型给出要检索的概念或类别；本地只对当前身份的记录做字面检索和排序。
 func memoryScore(query string, f memoryFact) int {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -85,9 +26,7 @@ func memoryScore(query string, f memoryFact) int {
 	if strings.Contains(q, f.Kind) {
 		score += 4
 	}
-	if memoryTopic(q, n+" "+v) {
-		score += 5
-	} else if f.Kind == "关系" && !strings.Contains(q, n) && !strings.Contains(q, v) && !strings.Contains(n, q) && !strings.Contains(v, q) {
+	if f.Kind == "关系" && score <= 4 && len(relevant(q, []string{n + " " + v}, 1)) == 0 {
 		// 不能因为问句中出现了“关系”二字就把其他人也带入模型。
 		return 0
 	}

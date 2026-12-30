@@ -72,7 +72,7 @@ func TestMemeLookupByModel(t *testing.T) {
 	for _, question := range []string{"晴天是什么梗", "最近有什么梗"} {
 		p := &part{QQEvent: QQEvent{Incoming: m}}
 		p.Text = question
-		if got := naturalCommand(p); got != "" {
+		if got, ok := ParseIncoming(p.Incoming); !ok || got.Kind != Ask || got.Argument != p.Incoming.Text {
 			t.Fatalf("查梗跳过了模型 %q", got)
 		}
 	}
@@ -92,7 +92,7 @@ func TestMemeLookupByModel(t *testing.T) {
 	m.IsGroup, m.AtBot, m.GroupID = false, false, 0
 	for _, user := range []int64{7, 8} {
 		m.UserID, m.Text = user, "晴天是什么梗"
-		if got := naturalCommand(&part{QQEvent: QQEvent{Incoming: m}}); got != "" {
+		if got, ok := ParseIncoming(m); !ok || got.Kind != Ask || got.Argument != m.Text {
 			t.Fatal("私聊绕过了模型", got)
 		}
 		m.Text = "晴天"

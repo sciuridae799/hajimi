@@ -179,9 +179,6 @@ func (q *QQ) Submit(e QQEvent) <-chan TaskResult {
 	if p.IsGroup {
 		p.groupName = q.cachedName("group", p.GroupID)
 	}
-	if line := naturalCommand(p); line != "" {
-		p.Text = line
-	}
 	if q.qqCommand(p) {
 		return done
 	}
@@ -283,9 +280,6 @@ func (q *QQ) Submit(e QQEvent) <-chan TaskResult {
 		done <- TaskResult{SessionResult: SessionResult{Command: cmd, Reply: q.help(p.Incoming, cmd.Argument)}}
 		close(done)
 		return done
-	}
-	if b != nil && cfg.RouterEnabled && cmd.Kind == Ask && stopRequest.MatchString(strings.TrimRight(cmd.Argument, "。！! ")) {
-		cmd = Command{Kind: Stop}
 	}
 	// 自然分享沿用同一发言人的防抖队列，给“评价一下”等补充留出时间。
 	share := cmd.Kind == Platform && strings.HasPrefix(cmd.Argument, "xhs ")
@@ -601,6 +595,25 @@ func (q *QQ) start(parts []*part, g *groupLog) {
 		reacted := q.modelReaction(ctx, msg, &r)
 		q.mu.Lock()
 		defer q.mu.Unlock()
+		if msg.recentNote.URL != "" && !r.shareRead {
+			if g == nil {
+				if q.privateLinks[msg.UserID].id == msg.noteMessage {
+					delete(q.privateLinks, msg.UserID)
+				}
+			} else {
+				for i := range g.lines {
+					l := &g.lines[i]
+					if l.user == msg.UserID && l.noteMessage == msg.noteMessage {
+						for _, p := range parts {
+							if l.id == p.MessageID {
+								l.noteMessage = 0
+								break
+							}
+						}
+					}
+				}
+			}
+		}
 		// 撤回首条时，把回复交给本批仍然存在的第一条，避免引用已撤回消息。
 		var recipient *part
 		for _, p := range parts {

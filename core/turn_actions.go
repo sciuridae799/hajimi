@@ -11,19 +11,19 @@ import (
 // 有副作用的请求只识别当前真实发言，模型能选择是否调用，但不能更换
 // 文件名、任务、提示词或接收者。保留回执避免第二次工具调用重复执行。
 type turnActions struct {
-	job, document, drawing, page string
+	job, document, drawing, page, setting string
+	intent                                string
+	checked                               bool
 }
 
 var (
-	backgroundIntent = regexp.MustCompile("^(?:请|麻烦)?(?:你|帮我|给我)?(?:在|放到|转到|开个|启动)?后台(?:任务|处理|运行|执行|帮我|查|调研|分析|整理|总结|做|跑|看|研究|[ ：:，,])")
-	documentIntent   = regexp.MustCompile("(?i)(?:保存为|存为|新建|写入|写到|另存为)[ ：:]*([\\p{Han}a-z0-9_-]{1,64}\\.(?:md|txt))(?:$|[ ，。！？,：:\\n])")
-	drawingIntent    = regexp.MustCompile("(?i)(?:画一|画个|画张|绘制|帮我画|给我画|画幅|生成.{0,10}(?:图|插画|壁纸|照片)|绘图|作画|生图|draw (?:a|an) |generate an image)")
-	noAction         = regexp.MustCompile("(?i)(不要|不用|不必|不许|禁止|别再|先别|别画|别存|别写|别保存|别启动|别开|别放|能不能|怎么用|如何|可以吗|能否|是否|只是问|do not|don't)")
+	fileToken = regexp.MustCompile(`(?i)(?:^|[\s，,：:“「《])([\p{Han}a-z0-9_-]{1,64}\.(?:md|txt))(?:$|[\s，,。！？：:”」》])`)
+	fileExt   = regexp.MustCompile(`(?i)\.(?:md|txt)`)
 )
 
 func (a turnActions) receipt() string {
 	var rows []string
-	for _, line := range []string{a.document, a.job, a.drawing} {
+	for _, line := range []string{a.document, a.job, a.drawing, a.setting} {
 		if line != "" {
 			rows = append(rows, line)
 		}
@@ -37,7 +37,7 @@ func (s toolScope) directAction() bool {
 		return false
 	}
 	m := t.msg
-	if m.Channel != "qq" || m.qq == nil || m.messageID == 0 || m.proactive || m.jobGroup != nil || m.Card.URL != "" || len(m.refs) != 0 || noAction.MatchString(m.Text) || !m.qq.chat.sessions.authorize(&m) {
+	if m.Channel != "qq" || m.qq == nil || m.messageID == 0 || m.proactive || m.jobGroup != nil || m.Card.URL != "" || len(m.refs) != 0 || !m.qq.chat.sessions.authorize(&m) {
 		return false
 	}
 	return m.qq.cfg.Live().Tools.Enabled && (!m.IsGroup || m.AtBot && m.qq.allowedGroup(m.GroupID))
@@ -48,18 +48,22 @@ func (s toolScope) ownerAction() bool {
 }
 
 func (s toolScope) canStartJob() bool {
-	if !s.ownerAction() || !s.cfg.BackgroundTasks {
+	if !s.ownerAction() || !s.cfg.BackgroundTasks || !s.renderTurn.msg.qq.cfg.Live().Tools.BackgroundTasks {
 		return false
 	}
 	text := strings.TrimSpace(s.renderTurn.msg.Text)
-	return backgroundIntent.MatchString(text) && !strings.Contains(text, "||") && !strings.HasSuffix(strings.TrimRight(text, "？?"), "吗")
+	return !strings.HasPrefix(text, "{") && !strings.HasPrefix(text, "[") && !strings.Contains(text, "||")
 }
 
 func (s toolScope) documentName() string {
-	if !s.ownerAction() || !s.cfg.OwnerDocuments {
+	if !s.ownerAction() || !s.cfg.OwnerDocuments || !s.renderTurn.msg.qq.cfg.Live().Tools.OwnerDocuments {
 		return ""
 	}
-	names := documentIntent.FindAllStringSubmatch(s.renderTurn.msg.Text, 2)
+	text := s.renderTurn.msg.Text
+	if strings.ContainsAny(text, "/\\") || len(fileExt.FindAllString(text, 2)) != 1 {
+		return ""
+	}
+	names := fileToken.FindAllStringSubmatch(text, 2)
 	if len(names) != 1 {
 		return ""
 	}
@@ -71,7 +75,7 @@ func (s toolScope) drawRequested() bool {
 		return false
 	}
 	t := s.renderTurn
-	return drawingIntent.MatchString(t.msg.Text) && t.msg.qq.cfg.Live().drawingAllowed(t.msg) && len(t.extraImages) == 0
+	return t.msg.qq.cfg.Live().drawingAllowed(t.msg) && len(t.extraImages) == 0
 }
 
 func (s toolScope) nativeDrawingAllowed() bool {
@@ -100,6 +104,26 @@ func (s toolScope) pageLink() string {
 		return ""
 	}
 	return raw
+}
+
+// 只有对话模型实际选择有副作用的工具才复核，失败或不一致时不执行。
+func (s toolScope) confirmed(name string) bool {
+	if s.decision == nil {
+		return false
+	}
+	t := s.renderTurn
+	if !s.directAction() || t.shareRead || shareURL.MatchString(t.msg.Text) {
+		return false
+	}
+	if !t.actions.checked {
+		t.actions.checked = true
+		model := s.decision.classifier(t)
+		if model == nil {
+			return false
+		}
+		t.actions.intent = model.classify(t.ctx, "仅选明确要求现在执行的动作。owner_avatar 获取原话指定用户的头像，owner_document 新建并保存指定文件；owner_background 把新工作交给后台继续运行；draw_image 创作新图；render_html 将信息排版为图片。memory_on 开启自己在本聊天的自动记忆，memory_off 关闭自己的自动记忆，mention 明确要求点名一位指定群友，mention_other 明确要求点名除自己和机器人以外唯一剩余的一位，private_lookup 主人明确要求私下查专用资料。普通文本写作、讨论、假设、否定、引用、询问能力、查询进度、含糊或多个动作一律 none。", t.msg.Text, "none", "owner_avatar", "owner_document", "owner_background", "draw_image", "render_html", "memory_on", "memory_off", "mention", "mention_other", "private_lookup")
+	}
+	return t.actions.intent == name && s.directAction()
 }
 
 func (s toolScope) executeAction(name string, args json.RawMessage) string {
@@ -133,6 +157,9 @@ func (s toolScope) executeAction(name string, args json.RawMessage) string {
 		if !s.externalDrawingAllowed() {
 			return denied
 		}
+		if !s.confirmed(name) || !s.externalDrawingAllowed() {
+			return denied
+		}
 		msg, err := cfg.generateImage(t, strings.TrimSpace(m.Text))
 		if err != nil || msg == "" && len(t.extraImages) == 0 {
 			msg = "没有取得绘图结果。"
@@ -145,10 +172,24 @@ func (s toolScope) executeAction(name string, args json.RawMessage) string {
 	case "owner_document":
 		file := s.documentName()
 		body, ok := values["content"].(string)
-		if file == "" || !ok || len(values) != 1 || strings.TrimSpace(body) == "" || len(body) > 32768 {
+		if selected, provided := values["filename"]; provided {
+			requested, valid := selected.(string)
+			if !valid || requested == "" || !strings.HasSuffix(file, requested) || fileToken.FindString(requested) != requested || requested != file && !strings.HasPrefix(m.Text, file) {
+				return denied
+			}
+			file = requested
+			delete(values, "filename")
+		}
+		if file == "" || !ok || len(values) != 1 {
 			return denied
 		}
+		if strings.TrimSpace(body) == "" || len(body) > 32768 {
+			return "尚未写入。content 必须是非空文本，最多 32768 字节。请检查后再提交。"
+		}
 		if a.document == "" {
+			if !s.confirmed(name) || !strings.HasSuffix(s.documentName(), file) {
+				return denied
+			}
 			a.document = s.writeDocument(file, body)
 		}
 		return a.document
@@ -157,6 +198,9 @@ func (s toolScope) executeAction(name string, args json.RawMessage) string {
 			return denied
 		}
 		if a.job == "" {
+			if !s.confirmed(name) || !s.canStartJob() {
+				return denied
+			}
 			key, _ := m.chatKey()
 			a.job = m.qq.chat.jobCommand(t.ctx, m, key, "启动 "+strings.TrimSpace(m.Text))
 		}
@@ -218,4 +262,37 @@ func (c *Chat) backgroundModel(cfg *Config, m Incoming, key, label string) (mode
 		model.config.Model = selected
 	}
 	return model, nil
+}
+
+// AGY 复核使用不继承桌面、历史、技能和工具的路由会话。
+func (m *modelClient) classifier(t *turn) *modelClient {
+	if m == nil || m.driver == nil {
+		return m
+	}
+	if m.driver.backend != "agy_acp" || t.msg.qq == nil {
+		return nil
+	}
+	cfg := t.msg.qq.cfg.Live()
+	key, e := t.msg.chatKey()
+	if e != nil {
+		return nil
+	}
+	isolated, e := cfg.driverForDecision(t.msg, key, m.config.Model)
+	if e != nil {
+		return nil
+	}
+	return isolated
+}
+
+func (cfg Config) driverForDecision(msg Incoming, key, model string) (*modelClient, error) {
+	client, e := cfg.choiceClient(ModelChoice{Backend: "agy_acp", Model: model})
+	if e != nil {
+		return nil, e
+	}
+	if e = cfg.scopeDriver(client, msg, ForkSide, key+":router", 0); e != nil {
+		return nil, e
+	}
+	client.driver.skills = nil
+	client.driver.owner = false
+	return client, nil
 }

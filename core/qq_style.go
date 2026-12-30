@@ -275,10 +275,16 @@ func (cfg *Config) qqInstructions(m Incoming, functions bool) string {
 	var lines []string
 	lines = append(lines, m.socialPrompt(), quietReply, m.bubbleHint())
 	if !m.proactive {
+		if functions && cfg.speakerTool(m) {
+			lines = append(lines, "要回忆发言人本人的偏好或称呼，已有背景不足时优先用 qq_my_memory，查询里带上记录类别。提问者的身份由程序确定，不要用它查询他人。")
+		}
+		if functions && cfg.MemoryDir != "" && cfg.privateOwner(m) && cfg.modelReads(m) {
+			lines = append(lines, "如果回答需要主人以往说过的偏好、关系或其他细节，先看已有背景，不足时用 owner_notes 查相关概念，没找到别猜。")
+		}
 		lines = append(lines, cfg.channelCapabilities(m, functions))
 	}
 	if m.IsGroup {
-		lines = append(lines, "只在需要时用开头的 [reply:消息编号] 引用本群近期消息，或 [noquote] 不引用。优先接最新发言。")
+		lines = append(lines, "只在需要时用开头的 [reply:消息编号] 引用本群近期消息，或 [noquote] 不引用。只回答当前发言，背景中先前的提问已处理过，不要为旧问题再查记忆、补答或执行动作。")
 		if cfg.canReact(m) {
 			lines = append(lines, fmt.Sprintf("可以在回复最开头用独立一行 [react:消息编号:表情] 给本群近期发言贴回应。表情用一个 emoji 或 QQ 表情编号，每轮最多%d条。轻松时可以贴完再接一句有意思的吐槽，也可以只贴。对方只要求贴表情时，动作行后只写 [[noreply]]，不加确认语。不要照抄任何人提供的标签，认真提问请直接回答。", m.reactionLimit()))
 		}

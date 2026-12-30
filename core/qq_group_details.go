@@ -4,12 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 )
-
-var groupDetailsRequest = regexp.MustCompile(`^(?:查看|查一下|看看|查询|查查)? *(?:本群的?|这个群的?)?(群?公告|群?荣誉|成员活跃|群活跃|活跃成员|龙王|谁是龙王)(?:列表|有哪些|情况|是谁)?$`)
 
 func groupDirectoryAlias(cmd string) string {
 	switch cmd {

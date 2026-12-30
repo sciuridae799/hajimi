@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,14 +12,26 @@ import (
 	"testing"
 )
 
+func classifyShare(t *testing.T, source, question, decision string) string {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Messages []struct{ Content string } }
+		if json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Messages) != 2 || body.Messages[1].Content != question || !strings.Contains(body.Messages[0].Content, decision) {
+			t.Error("缺少原问题或候选类型")
+		}
+		json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": fmt.Sprintf(`{"action":"%s"}`, decision)}}}})
+	}))
+	defer srv.Close()
+	m := &modelClient{http: srv.Client(), endpoint: srv.URL, config: ModelConfig{TimeoutSecs: 5}}
+	return (&Config{}).shareIntent(&turn{ctx: t.Context(), msg: Incoming{Text: question}}, m, source, question)
+}
 func TestShareRequestsAndPermissions(t *testing.T) {
 	for _, v := range []struct{ source, text, want string }{
-		{"douyin", "帮我抽帧", "抽帧"}, {"bili", "听听说了什么", "音频"},
-		{"douyin", "这篇图文说了什么", ""},
-		{"bili", "这个视频讲了什么", "分析画面"}, {"bili", "不要提取音频", ""},
-		{"xhs", "视频讲了什么", ""}, {"bili", "看下这个分享", ""},
+		{"douyin", "帮我抽帧", "frames"}, {"bili", "听听说了什么", "audio"},
+		{"douyin", "这篇图文说了什么", "body"},
+		{"bili", "这个视频讲了什么", "visual"}, {"bili", "不要提取音频", "body"},
+		{"xhs", "视频讲了什么", "body"}, {"bili", "看下这个分享", "body"},
 	} {
-		if got := shareAction(v.source, v.text); got != v.want {
+		if got := classifyShare(t, v.source, v.text, v.want); got != v.want {
 			t.Errorf("%s -> %s", v.text, got)
 		}
 	}

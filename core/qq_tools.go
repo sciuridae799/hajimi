@@ -21,6 +21,7 @@ type qqReadScope struct {
 	failedWeb               map[string]bool
 	ctx                     context.Context
 	msg                     Incoming
+	privateGroup            bool
 	files                   bool // 管理员完整群查询范围，含精华、群资料和消息附件
 	memberRead              bool // 普通群友仅可查成员和群文件
 	fileHint                string
@@ -122,17 +123,18 @@ func (cfg *Config) chatReadTools(ctx context.Context, m Incoming, session uint64
 		if !admin {
 			return s
 		}
-		gid, blocked := m.qq.groupInQuestion(ctx, m)
+		if fresh {
+			session = 0
+		}
+		var blocked bool
+		previous, blocked = m.qq.groupInQuestion(ctx, m, session)
 		if blocked {
 			return s
 		}
-		if !fresh && m.jobGroup == nil && gid == 0 {
-			previous = m.qq.fileFollowup(m, session)
-			gid = previous.group
-		}
+		gid := previous.group
 		if gid > 0 {
 			m.IsGroup, m.GroupID = true, gid
-		} else if !privateHistoryRequest(m.Text) {
+		} else if m.jobGroup == nil || !privateHistoryRequest(m.Text) {
 			return s
 		}
 	} else {
@@ -143,7 +145,7 @@ func (cfg *Config) chatReadTools(ctx context.Context, m Incoming, session uint64
 		// 群工具和专用目录分权，即使是管理员在群里提问也不提供专用目录。
 		s = toolScope{cfg: ToolConfig{Enabled: true, OwnerOnly: true, MaxRounds: cfg.Tools.MaxRounds}}
 	}
-	scope := &qqReadScope{ctx: ctx, msg: m, files: groupOwner || admin && m.IsGroup, seen: map[int64]bool{}, remaining: 5, limit: 20, chars: 5000}
+	scope := &qqReadScope{ctx: ctx, msg: m, files: groupOwner || admin && m.IsGroup, privateGroup: admin && m.IsGroup, seen: map[int64]bool{}, remaining: 5, limit: 20, chars: 5000}
 	scope.memberRead = !admin && !groupOwner && m.qq.groupDirectoryMember(m)
 	scope.fileHint = previous.hint
 	scope.fileUsed = scope.files && admin
@@ -177,7 +179,7 @@ func (s *qqReadScope) instructions() string {
 		common += "对方在本群近期发过平台分享。若本轮与之相关，先调用 qq_recent_note 再作答，不可凭标题猜测。"
 	}
 	if pic, ok := s.visibleImage(0); ok && !s.msg.proactive {
-		common += fmt.Sprintf("对方在本群最近的图片编号是 %d。需要时可用 qq_view_image 查看，多张对比时也使用此编号。", pic.id)
+		common += fmt.Sprintf("对方在本群最近的图片编号是 %d。需要时可用 qq_view_image 查看，多张对比时也使用此编号并传 compare=true。", pic.id)
 	}
 	if s.msg.proactive {
 		if _, ok := s.visibleImage(0); ok {
@@ -221,9 +223,9 @@ func historyWindow(period string, now time.Time) string {
 func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 	const denied = "工具或路径未授权"
 	var arg struct {
-		Query, Period, ID, Sender, Before, Action, Request string
-		Media                                              bool
-		Page, Offset                                       int
+		Query, Period, ID, Sender, Before, Action, Request, Site string
+		Media, Compare                                           bool
+		Page, Offset                                             int
 	}
 	if s.ctx.Err() != nil || s.remaining <= 0 || json.Unmarshal(raw, &arg) != nil || len(arg.Query) > 512 || strings.ContainsAny(arg.Query, "\r\n\x00") {
 		return denied
@@ -239,6 +241,35 @@ func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 	var cmd, filter string
 	query := strings.TrimSpace(arg.Query)
 	switch name {
+	case "qq_research":
+		if !s.canSearchSite() || !siteKeywords(m, query) {
+			return "只查本轮发言中的公开短词。"
+		}
+		s.remaining--
+		text, e := s.client.webTask(s.ctx, Command{Research, query})
+		if e != nil || !s.canSearchSite() {
+			return "调研未完成。"
+		}
+		return clip(publicShareHistory(text), 6000)
+	case "qq_bili":
+		if !s.canSearchSite() {
+			return denied
+		}
+		switch arg.Action {
+		case "热门", "排行":
+			if arg.ID != "" {
+				return denied
+			}
+		case "评论", "弹幕", "动态":
+			if !strings.Contains(m.Text, arg.ID) || (videoInQuestion.FindString(arg.ID) != arg.ID || arg.ID == "") && number(arg.ID) <= 0 {
+				return denied
+			}
+		default:
+			return denied
+		}
+		return s.platformRead("B站 " + arg.Action + " " + arg.ID)
+	case "qq_site_search":
+		return s.searchSite(arg.Site, query)
 	case "qq_meme":
 		return s.lookUpMeme(arg.Action, query)
 	case "qq_image_search":
@@ -263,17 +294,11 @@ func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 		}
 		return m.qq.groupQuery(m, "群状态")
 	case "qq_group_stats":
-		if !s.files || m.jobGroup != nil || !m.qq.groupDirectoryOwner(m) || arg.Period == "" || historyWindow(arg.Period, time.Now()) == "" {
-			return denied
-		}
-		s.remaining--
-		p := &part{QQEvent: QQEvent{Incoming: m, SelfID: m.selfID, MessageID: m.messageID, Lookup: m.lookup}}
-		result, _ := m.qq.groupAnalysis(s.ctx, p, "日报 "+arg.Period)
-		return clip(result, s.chars)
+		return s.groupReport(arg.Action, arg.Period, query)
 	case "qq_recent_note":
-		return s.readSharedNote()
+		return s.readSharedNote(arg.Action)
 	case "qq_view_image":
-		return s.viewImage(number(arg.ID))
+		return s.viewImage(number(arg.ID), arg.Compare)
 	case "qq_around":
 		return s.readAround(arg.ID)
 	case "qq_message":
@@ -444,4 +469,16 @@ func (q *QQ) groupHistoryVisible(group, id, user int64) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return !slices.Contains(m.state.Blocked, user) && !slices.Contains(q.cfg.IgnoredUsers, user) && !q.cfg.ignoredPeer(user)
+}
+
+func (cfg *Config) modelReads(m Incoming) bool {
+	if !cfg.Tools.Enabled || cfg.Tools.MaxRounds <= 0 || m.qq == nil || m.lookup == nil || m.messageID == 0 ||
+		m.Channel != "qq" || m.proactive || m.jobGroup != nil || m.qq.chat == nil || m.qq.chat.model == nil {
+		return false
+	}
+	backend := cfg.chatRole(m).Backend
+	if backend == "" {
+		backend = cfg.ModelBackend
+	}
+	return backend == "deepseek_api" || backend == "openai_api" || backend == "claude_api"
 }

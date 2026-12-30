@@ -166,11 +166,11 @@ func (c *Chat) jobCommand(ctx context.Context, msg Incoming, key, arg string) st
 				// 提交时按真实群列表绑定。恢复任务时只重新校验权限，不把同名新群当成原群。
 				part := msg
 				part.Text = tasks[i]
-				gid, blocked := msg.qq.groupInQuestion(ctx, part)
+				target, blocked := msg.qq.groupInQuestion(ctx, part, 0)
 				if blocked {
 					return "请为每个子任务指定一个已开启的群号或唯一群名。"
 				}
-				options[i].Group = gid
+				options[i].Group = target.group
 			}
 		}
 		if cfg.path == "" || ctx.Err() != nil {

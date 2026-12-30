@@ -229,7 +229,7 @@ func TestGroupRoutingAndPersonaRefresh(t *testing.T) {
 			if strings.Contains(prompt, "另一位") {
 				answer = `{"action":"fork_side"}`
 			} else {
-				answer = `{"action":"fork_takeover"}`
+				answer = `{"action":"fork_takeover","new_task":"现在帮我写提纲"}`
 			}
 		case prompt == "主任务":
 			close(started)
@@ -239,7 +239,7 @@ func TestGroupRoutingAndPersonaRefresh(t *testing.T) {
 				return
 			}
 			answer = "处理完毕"
-		case strings.Contains(prompt, "另一位") || strings.Contains(prompt, "旧任务退到后台"):
+		case strings.Contains(prompt, "另一位") || strings.Contains(prompt, "旧任务退到后台") || strings.Contains(prompt, "当前发言：现在帮我写提纲"):
 			answer = prompt
 		}
 		json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": answer}}}})

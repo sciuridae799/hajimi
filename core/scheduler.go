@@ -35,6 +35,7 @@ type turn struct {
 	summaryAt         int
 	newDigest         string
 	learnedFacts      []memoryFact
+	shareRead         bool
 	scopedMemory      bool
 	sideParent        *turn
 	pendingNotes      []sideNote
@@ -118,26 +119,32 @@ func (t *turn) summary() string {
 	return fmt.Sprintf("#%d 用户%d 已运行%d秒 %s", t.id, t.msg.UserID, int(time.Since(t.started).Seconds()), preview(publicShareHistory(t.cmd.Argument))) + " " + t.latest()
 }
 
+// 调用方持有调度锁。模型查询时排除正在查询状态的这一轮。
+func (s *scheduler) status(exclude *turn) string {
+	front := "空闲"
+	if s.front != nil && s.front != exclude {
+		front = "任务 " + s.front.summary()
+	}
+	side := 0
+	if s.side != nil && s.side != exclude {
+		side = 1
+	}
+	status := fmt.Sprintf("前台%s，排队 %d，旁支 %d，后台 %d", front, len(s.queue), side, len(s.background))
+	manager := s.chat.sessions
+	if current := manager.currentID(s.key); current != 0 {
+		status += fmt.Sprintf("\n当前会话 #%d", current)
+	}
+	return status
+}
+
 func (s *scheduler) submit(ctx context.Context, msg Incoming, cmd Command, done chan TaskResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	fresh := cmd.Kind == New
-	var replaceKind CommandKind
 	if msg.proactive && (s.front != nil || s.side != nil || len(s.queue) > 0) {
 		close(done)
 		return
-	}
-	if cmd.Kind == Ask && s.front != nil && s.front.ctx.Err() == nil && s.chat.sessions.config.Live().RouterEnabled {
-		cmd = s.routeIncoming(msg, cmd)
-		if cmd.Kind == Stop && msg.UserID == s.front.msg.UserID && strings.HasPrefix(cmd.Argument, s.front.cmd.Argument+"\n\n用户补充或更正") {
-			replaceKind = s.front.cmd.Kind
-			msg.Card = s.front.msg.Card
-			msg.noteMessage, msg.recentNote = s.front.msg.noteMessage, s.front.msg.recentNote
-			msg.media = append(slices.Clone(s.front.msg.media), msg.media...)
-			msg.refs = append(slices.Clone(s.front.msg.refs), msg.refs...)
-		}
-		fresh = cmd.Kind == Stop && (s.front.fresh || s.front.cmd.Kind == ForkTakeover)
 	}
 	t := &turn{msg: msg, cmd: cmd, ctx: ctx, done: done, fresh: fresh}
 	if err := ctx.Err(); err != nil {
@@ -203,19 +210,8 @@ func (s *scheduler) submit(ctx context.Context, msg Incoming, cmd Command, done 
 		respond("当前模型为 " + selected.config.Model)
 		return
 	case Status:
-		front := "空闲"
-		if s.front != nil {
-			front = "任务 " + s.front.summary()
-		}
-		side := 0
-		if s.side != nil {
-			side = 1
-		}
-		status := fmt.Sprintf("前台%s，排队 %d，旁支 %d，后台 %d", front, len(s.queue), side, len(s.background))
+		status := s.status(nil)
 		manager := s.chat.sessions
-		if current := manager.currentID(s.key); current != 0 {
-			status += fmt.Sprintf("\n当前会话 #%d", current)
-		}
 		if manager.config.privateOwner(msg) {
 			go func() {
 				if n := manager.config.runningJobs(s.key); n > 0 {
@@ -261,18 +257,8 @@ func (s *scheduler) submit(ctx context.Context, msg Incoming, cmd Command, done 
 			return
 		}
 		if s.front != nil {
-			// 先取得并缓存原消息附件。此时原 OneBot 事件仍有效，下一轮可直接复用。
-			if replaceKind != "" && len(s.front.msg.media)+len(s.front.msg.refs) > 0 {
-				s.front.replaceAfterInput.Store(true)
-				if s.front.inputReady.Load() {
-					s.front.cancel()
-				}
-			} else {
-				s.front.cancel()
-			}
-			if replaceKind == Platform || replaceKind == Agent {
-				t.cmd.Kind = replaceKind
-			}
+			s.front.cancel()
+
 		}
 		if cmd.Argument == "" {
 			if s.front == nil {
@@ -305,7 +291,7 @@ func (s *scheduler) submit(ctx context.Context, msg Incoming, cmd Command, done 
 				t.finish(SessionResult{}, ctx.Err())
 			}
 		})
-		if cmd.Kind == Ask && len(s.queue) == 1 {
+		if cmd.Kind == Ask {
 			s.considerRoute(s.front, t)
 		}
 		return
@@ -511,7 +497,7 @@ func (s *scheduler) launch(t *turn) {
 			if !t.msg.IsGroup || t.driver == nil {
 				var extra string
 				var e error
-				if len(t.learnedFacts) == 0 {
+				if len(t.learnedFacts) == 0 && !cfg.hasMemorySearch(t.msg) {
 					extra, e = cfg.recallLearned(t.msg, s.key, viewer.Text)
 				}
 				if e != nil {
@@ -549,6 +535,19 @@ func (s *scheduler) launch(t *turn) {
 			prompt = banter + prompt
 		} else if model.driver == nil && t.msg.Channel == "qq" {
 			system += cfg.chatSkills(t.msg)
+		}
+		// 只给本轮普通 QQ 对话补充公开背景，不改用户原文、工具权限或历史。
+		if t.cmd.Kind == Ask || t.cmd.Kind == QueueAsk {
+			hint, background := cfg.dailyBackground(t.msg, time.Now())
+			system += hint
+			if background != "" {
+				if model.driver == nil {
+					messages = append([]message{{"user", background}}, messages...)
+				} else {
+					// 原生线程续接时不会再发送历史消息。
+					prompt = background + "\n当前对话\n" + prompt
+				}
+			}
 		}
 		if t.msg.loopWarning {
 			system += "\n群里出现快速互引，请简洁回应，不要重复上一条或继续用提问引发循环。"
@@ -679,6 +678,7 @@ func (s *scheduler) complete(t *turn, reply string, err error) {
 		r.Reply = reply
 		r.Images = t.extraImages
 		r.chatReply = t.chatReply
+		r.shareRead = t.shareRead
 		r.sourceQuote = t.sourceQuote
 	}
 	if err == nil && foreground && t.msg.qq != nil && t.msg.qq.cfg.privateOwner(t.msg) {

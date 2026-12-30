@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +15,7 @@ import (
 
 func TestQQPrivateGroupTarget(t *testing.T) {
 	cfg := Config{ChannelBackend: "qq_onebot", OwnerQQ: []int64{7}, AllowedGroups: []int64{42, 44}, Tools: ToolConfig{Enabled: true, OwnerOnly: true}}
-	q := (&Chat{sessions: &SessionManager{config: &cfg}}).QQ(t.Context())
+	q := (&Chat{sessions: &SessionManager{config: &cfg}, model: groupScopeModel(t)}).QQ(t.Context())
 	admin := Incoming{Channel: "qq", UserID: 7, qq: q}
 	admin.lookup = func(_ context.Context, kind, args string) object {
 		if kind != "get_group_list" {
@@ -72,7 +74,7 @@ func TestQQPrivateGroupTarget(t *testing.T) {
 	admin.jobGroup = nil
 	for _, text := range []string{"群42的成员有谁", "群42的文件有哪些"} {
 		admin.Text = text
-		if got := naturalCommand(&part{QQEvent: QQEvent{Incoming: admin}}); got != "" {
+		if got, ok := ParseIncoming(admin); !ok || got.Kind != Ask || got.Argument != admin.Text {
 			t.Fatal("误把自然问句变成筛选条件", got)
 		}
 		if s := cfg.conversationTools(t.Context(), admin, 2, false); s.qq == nil || s.qq.msg.GroupID != 42 {
@@ -90,7 +92,7 @@ func TestJobBoundMessagePreview(t *testing.T) {
 	cfg := Config{ChannelBackend: "qq_onebot", StatePath: filepath.Join(d, "state"), OwnerQQ: []int64{7}, AllowedGroups: []int64{42}, Tools: ToolConfig{Enabled: true, OwnerOnly: true}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	q := (&Chat{sessions: &SessionManager{config: &cfg}}).QQ(ctx)
+	q := (&Chat{sessions: &SessionManager{config: &cfg}, model: groupScopeModel(t)}).QQ(ctx)
 	var forwarded, media atomic.Int32
 	lookup := func(ctx context.Context, kind, raw string) object {
 		var args object
@@ -174,4 +176,23 @@ func TestJobBoundMessagePreview(t *testing.T) {
 			t.Fatal(action)
 		}
 	}
+}
+
+func groupScopeModel(t *testing.T) *modelClient {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Messages []struct{ Content string } }
+		json.NewDecoder(r.Body).Decode(&body)
+		result := "none"
+		switch body.Messages[1].Content {
+		case "这份文件是什么", "继续读", "这个群有谁":
+			if strings.Contains(body.Messages[0].Content, "previous") {
+				result = "previous"
+			}
+		case "查园艺社的成员和消息", "看看园艺社有哪些成员", "看看荷花池有哪些文件", "园艺社和荷花池的成员", "重名社群文件", "舞蹈社的文件", "继续读舞蹈社的文件":
+			result = "named"
+		}
+		json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": `{"action":"` + result + `"}`}}}})
+	}))
+	t.Cleanup(srv.Close)
+	return &modelClient{http: srv.Client(), endpoint: srv.URL, config: ModelConfig{TimeoutSecs: 4}}
 }

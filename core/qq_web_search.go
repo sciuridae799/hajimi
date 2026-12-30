@@ -155,3 +155,41 @@ func (s *qqReadScope) searchWeb(query string) string {
 	}
 	return clip(publicShareHistory(actionTag.ReplaceAllString(out.String(), "")), 2800)
 }
+
+// 站内查询只接受当前发言中的公开短词和固定平台，复用平台读取及失败降级路径。
+func (s *qqReadScope) canSearchSite() bool {
+	return !s.shared && !s.privateRead && s.client != nil && s.client.driver == nil && s.canSearchWeb()
+}
+
+func siteKeywords(m Incoming, query string) bool {
+	words := strings.Fields(query)
+	if len(words) == 0 || len(words) > 3 || !searchTerm.MatchString(query) || privateSearchTerm(m, query) {
+		return false
+	}
+	for _, word := range words {
+		if !publicSearchTerm(m, word) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *qqReadScope) searchSite(site, query string) string {
+	if !s.canSearchSite() || (site != "B站" && site != "小红书") {
+		return "工具或路径未授权"
+	}
+	if !siteKeywords(s.msg, query) {
+		return "只查本轮原话中的公开短词。本次未检索，query 含原话之外的词、受限信息或超长。请从原话逐字选取一至三个短词，空格分隔，总长不超过20字，不补充同义词。"
+	}
+	return s.platformRead(site + " 搜索 " + query)
+}
+
+func (s *qqReadScope) platformRead(arg string) string {
+	s.remaining--
+	t := &turn{ctx: s.ctx, msg: s.msg, cmd: Command{Platform, arg}}
+	result, err := s.msg.qq.cfg.Live().platform(t, s.client)
+	if err != nil || s.ctx.Err() != nil || !s.canSearchSite() {
+		return "未能取得站内搜索结果。"
+	}
+	return clip(publicShareHistory(actionTag.ReplaceAllString(result, "")), 4800)
+}

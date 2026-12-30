@@ -13,6 +13,11 @@ import (
 
 func TestQQInteractionOffline(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Messages []struct{ Content string } }
+		if json.NewDecoder(r.Body).Decode(&req) == nil && strings.Contains(req.Messages[len(req.Messages)-1].Content, "给我这句话贴一个表情") {
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"[react:14:赞]\n[[noreply]]"}}]}`)
+			return
+		}
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"[react:-12:✨]\n贴好了。"}}]}`)
 	}))
 	defer server.Close()

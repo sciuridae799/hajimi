@@ -113,7 +113,7 @@ func LoadConfig(path string) (Config, error) {
 		ChannelBackend: "qq_onebot", StatePath: "data/sessions.json",
 		ModelBackend: "openai_api",
 		OpenAI:       ModelConfig{APIBase: "https://api.openai.com/v1", Model: "gpt-4o-mini", MaxTokens: 4096, MaxHistoryMessages: 60, TimeoutSecs: 120},
-		DeepSeek:     ModelConfig{APIBase: "https://api.deepseek.com/v1", Model: "deepseek-flash", MaxTokens: 4096, MaxHistoryMessages: 60, TimeoutSecs: 120},
+		DeepSeek:     ModelConfig{APIBase: "https://api.deepseek.com/v1", Model: "deepseek-flash", MaxHistoryMessages: 60, TimeoutSecs: 120},
 		Claude:       ModelConfig{APIBase: "https://api.anthropic.com", MaxTokens: 4096, MaxHistoryMessages: 60, TimeoutSecs: 120},
 	}
 	// 旧配置仅迁移模型及等待时间。进程、命令及权限必须由 runtime 显式指定。

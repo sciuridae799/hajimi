@@ -26,6 +26,21 @@ func TestIntentRouting(t *testing.T) {
 			return
 		}
 		text := body.Messages[len(body.Messages)-1].Content
+		if strings.Contains(body.Messages[0].Content, "连续发来的两段话") {
+			var hint map[string]any
+			json.Unmarshal([]byte(text), &hint)
+			answer := `{"action":"queue"}`
+			switch hint["新消息"] {
+			case "这个先放后台，帮我写提纲":
+				answer = `{"action":"fork_takeover","new_task":"帮我写提纲"}`
+			case "现在做到哪里了？":
+				answer = `{"action":"fork_side","progress":true}`
+			case "等一下，改用 Go":
+				answer = `{"action":"interrupt"}`
+			}
+			json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": answer}}}})
+			return
+		}
 		if text == "分析日志" || text == "写脚本" {
 			started <- text
 			select {

@@ -11,34 +11,6 @@ import (
 	"time"
 )
 
-// 自然表达也必须经 qqCommand 的事件鉴权。定向查询只有私聊时才读取群号。
-var analysisRequest = regexp.MustCompile(`^(?:看看|查看|生成|来份|来一份|查一下)? *(?:群 *(\d+) *的?|本群|群聊)? *(日报|群日报|补课|群聊补课|关系图|互动关系|群关系|群梗|考古)(?: +(.+))?$`)
-
-func naturalGroupAnalysis(text string) string {
-	switch text {
-	case "群里今天发生了什么", "今天群里发生了什么", "我今天没看群，发生什么了", "我今天没看群，发生了什么":
-		return "/a QQ 补课 今天"
-	case "本群有什么梗", "群里有什么梗":
-		return "/a QQ 群梗"
-	case "谁经常回复谁", "谁经常互相@", "谁经常互相艾特":
-		return "/a QQ 关系"
-	}
-	hit := analysisRequest.FindStringSubmatch(text)
-	if hit == nil {
-		return ""
-	}
-	op := hit[2]
-	switch op {
-	case "群日报":
-		op = "日报"
-	case "群聊补课":
-		op = "补课"
-	case "关系图", "互动关系", "群关系":
-		op = "关系"
-	}
-	return strings.Join(strings.Fields("/a QQ "+op+" "+hit[1]+" "+hit[3]), " ")
-}
-
 func (q *QQ) groupAnalysis(ctx context.Context, p *part, arg string) (string, bool) {
 	op, rest := splitWord(arg)
 	switch op {

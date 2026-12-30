@@ -16,6 +16,7 @@ type streamEvent struct {
 	Block object `json:"content_block"`
 	Delta struct {
 		Text        string
+		StopReason  string `json:"stop_reason"`
 		PartialJSON string `json:"partial_json"`
 	}
 	Choices []struct {
@@ -36,6 +37,7 @@ func readModelStream(r io.Reader, claude bool, reply *modelReply) error {
 	scan := bufio.NewScanner(io.LimitReader(r, 16<<20))
 	scan.Buffer(nil, 2<<20)
 	var text, reason strings.Builder
+	var finish string
 	var calls []toolCall
 	var blocks []object
 	var input strings.Builder
@@ -91,6 +93,8 @@ func readModelStream(r io.Reader, claude bool, reply *modelReply) error {
 					}
 					b["input"] = v
 				}
+			case "message_delta":
+				reply.StopReason = evt.Delta.StopReason
 			case "message_stop":
 				complete = true
 			}
@@ -104,6 +108,7 @@ func readModelStream(r io.Reader, claude bool, reply *modelReply) error {
 				continue
 			}
 			if choice.Finish != "" {
+				finish = choice.Finish
 				complete = true
 			}
 			delta := choice.Delta
@@ -132,7 +137,7 @@ func readModelStream(r io.Reader, claude bool, reply *modelReply) error {
 	if claude {
 		reply.Content, _ = json.Marshal(blocks)
 	} else {
-		reply.Choices = append(reply.Choices, modelChoiceReply{})
+		reply.Choices = append(reply.Choices, modelChoiceReply{Finish: finish})
 		msg := &reply.Choices[0].Message
 		msg.Content, _ = json.Marshal(text.String())
 		msg.Reasoning = reason.String()

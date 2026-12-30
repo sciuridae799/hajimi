@@ -49,13 +49,13 @@ func TestGroupRollingContextAndOlderMedia(t *testing.T) {
 		t.Fatal("滚动背景数量、字数或交付标记不正确")
 	}
 	scope := &qqReadScope{ctx: t.Context(), msg: req, client: &modelClient{}, remaining: 2, publicSource: &qqReadScope{}}
-	if pic, ok := scope.visibleImage(0); !ok || pic.id != 2 || scope.viewImage(2) != "已附上可读取的图片。" || len(scope.picture) != 2 || scope.seen[2] || !scope.publicSource.privateRead {
+	if pic, ok := scope.visibleImage(0); !ok || pic.id != 2 || scope.viewImage(2, false) != "已附上可读取的图片。" || len(scope.picture) != 2 || scope.seen[2] || !scope.publicSource.privateRead {
 		t.Fatal("未能独立于滚动文字窗口读取本人表情包")
 	}
 	next := m
 	next.UserID, next.Text = 8, "你怎么看"
 	g.attachSharedNote(&next, cfg)
-	if next.noteMessage != 1 || next.Card.URL == "" {
+	if next.noteMessage != 1 || next.recentNote.URL == "" {
 		t.Fatal("分享追问提前失效")
 	}
 	add(111, 8, "", "换个话题", 0)
@@ -89,6 +89,13 @@ func TestQQRecentPictureAndNamedCall(t *testing.T) {
 	turns := make(chan bool, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(data), "最近的图片编号是 2") && !strings.Contains(string(data), "tool_call_id") {
+			if strings.Contains(string(data), "data:image/") {
+				t.Error("模型选择看图之前就加载了图片")
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"view","function":{"name":"qq_view_image","arguments":"{\"id\":\"2\"}"}}]}}]}`)
+			return
+		}
 		turns <- strings.Contains(string(data), "data:image/png;base64,"+tinyPNG)
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"收到了"}}]}`)
 	}))
@@ -202,8 +209,8 @@ func TestAttachmentPolicyAndStickerChoice(t *testing.T) {
 
 func TestQQOwnerImages(t *testing.T) {
 	dir := t.TempDir()
-	cfg := Config{OwnerQQ: []int64{7}, Tools: ToolConfig{Enabled: true, Root: dir}, path: filepath.Join(dir, "hajimi.toml")}
-	q := &QQ{cfg: &cfg}
+	cfg := Config{ChannelBackend: "qq_onebot", OwnerQQ: []int64{7}, Tools: ToolConfig{Enabled: true, Root: dir}, path: filepath.Join(dir, "hajimi.toml")}
+	q := (&Chat{sessions: &SessionManager{config: &cfg}}).QQ(t.Context())
 	ownerDir := filepath.Join(dir, "owner")
 	if err := os.Mkdir(ownerDir, 0700); err != nil {
 		t.Fatal(err)
@@ -238,9 +245,15 @@ assert root.resolve()==pathlib.Path.cwd() and (root/'work/page.html').read_text(
 		t.Fatal(err)
 	}
 	in.Text = "排版出图"
-	task := &turn{msg: in, ctx: t.Context()}
+	in.messageID = 1
+	task := &turn{msg: in, ctx: t.Context(), cmd: Command{Ask, in.Text}}
 	tools := cfg.toolScope(in)
 	tools.renderTurn = task
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": `{"action":"render_html"}`}}}})
+	}))
+	defer srv.Close()
+	tools.decision = &modelClient{http: srv.Client(), endpoint: srv.URL, config: ModelConfig{TimeoutSecs: 5}}
 	status := tools.call("render_html", json.RawMessage(`{"html":"<b>test</b>"}`))
 	if len(task.extraImages) != 1 || task.extraImages[0] != "base64://"+tinyPNG {
 		t.Fatal(status)

@@ -45,7 +45,7 @@ func TestGroupAnalysisHistory(t *testing.T) {
 	if s := ask(0, 7, "/a QQ 补课 43"); !strings.Contains(s, "已开启") || calls != 0 {
 		t.Fatal(s, calls)
 	}
-	if s := ask(42, 7, "谁经常回复谁"); !strings.Contains(s, "小周 → 小林  1 条") || !strings.Contains(s, "共 3 条") || calls != 1 {
+	if s := ask(42, 7, "/a QQ 关系"); !strings.Contains(s, "小周 → 小林  1 条") || !strings.Contains(s, "共 3 条") || calls != 1 {
 		t.Fatal(s, calls)
 	}
 	if s := ask(42, 7, "/a QQ 日报 2h --cache-only"); !strings.Contains(s, "2 人参与") || !strings.Contains(s, "小周 2 条") || strings.Contains(s, "约好八点吃饭") {
@@ -54,7 +54,7 @@ func TestGroupAnalysisHistory(t *testing.T) {
 	q = chat.QQ(t.Context())
 	for cmd, want := range map[string]string{
 		"/a QQ 补课 42 2h --cache-only":  "共 3 条",
-		"看看群42的群梗 --cache-only":        "红豆冰  2 次",
+		"/a QQ 群梗 42 --cache-only":     "红豆冰  2 次",
 		"/a QQ 考古 42 红豆冰 --cache-only": "小林 #1",
 		"/a QQ 关系 42 7d --cache-only":  "小周 → 小林",
 	} {
