@@ -1,0 +1,49 @@
+# Mac 运行示例。先复制到项目目录，填写主人 QQ，保持访客关闭完成首次验证。
+# 若已有 hajimi.toml，选择性合并字段，保留原有状态路径和名单。
+channel_backend = "qq_onebot"
+model_backend = "agy_acp"
+owner_qq = []                 # 只填自己的真实 QQ
+full_access_qq = []
+allowed_users = [0]           # [0] 不开放普通私聊。空列表表示允许所有
+allowed_groups = [0]          # [0] 不开放普通群聊。空列表表示允许所有
+state_path = "data/agy-mac/sessions.json"
+
+agy_bin = "~/.local/bin/agy"
+owner_cwd = "~/workspace"
+owner_mode = "plan"           # 原作者示例用 bypass，会跳过工具确认并取得本机用户权限
+agy_trust_full_access = false
+agy_owner_groups = []         # 默认不在群内使用主人工作区
+guest_cwd = "data/agy-mac/empty"
+guest_home = "data/agy-mac/visitors"
+agy_guest_keychain = false    # 仅 macOS。开启会让访客进程可见本机钥匙串目录
+agy_no_server = true          # AGY 1.6.6，每次使用独立的内嵌服务
+guest_allowed_skills = []
+# guest_skills_source_dir = "./scripts/skills"
+# auto_compact_override = "0.8"
+# default_model = "从 agy models 返回的清单中选用"
+selectable_models = []
+timeout_secs = 0
+stream_idle_timeout_secs = 60
+heartbeat_secs = 300
+router_enabled = true
+router_backend = "agy"
+router_timeout_secs = 20
+
+[runtime.agy]
+enabled = true
+guest = false                 # 普通群聊和访客需要另行开启并核对上面的名单
+pass_api_key = false
+guest_commands = []
+
+# 主人私聊示例。开关不会修改正在运行的服务。
+[tools]
+enabled = true
+owner_only = true
+root = "data/tools"
+max_rounds = 4
+owner_documents = true   # 仅新建 owner/generated 下明确命名的 .md 或 .txt
+background_tasks = true  # 主人直接要求后台处理时可提交，后台 HOME 需要单独认证
+agy_images = true         # 允许将本轮 AGY 原生绘图附到回复，实际生成可能计费
+
+[jobs]
+wakeup = true             # 完成报告只发起任务的主人私聊

@@ -1,0 +1,91 @@
+# 复制为 hajimi.toml，当前仅接入 QQ。
+bot_name = "Hajimi"  # 机器人自称和菜单标题，不修改 QQ 昵称
+channel_backend = "qq_onebot"
+router_enabled = true  # 有任务在执行时，识别中文调度指令。关闭后普通消息排队。
+model_backend = "openai_api"  # 或 deepseek_api、claude_api
+# selectable_models = ["模型名"]  # 允许管理员切换的型号，按使用的服务填写
+# 角色模型、独立路由、运行时与单聊档案示例见 runtime-notes.md。
+# default_model = "gpt-4o-mini"
+# group_default_model = "gpt-4o-mini"
+# guest_default_model = "gpt-4o-mini"
+# router_timeout_secs = 20
+# 相对路径以配置文件所在目录为基准，支持 ~/。
+peers_dir = "data/peers"
+state_path = "data/sessions.json"
+# 每次提问读取，设为空字符串可分别关闭。内容将发送至所选模型服务。
+soul_path = "data/SOUL.md"
+# 留空时依次查找 SOUL_LIGHT.md 和 SOUL.light.md。0 关闭定期刷新。
+soul_light_path = ""
+soul_refresh_turns = 0
+memory_dir = "data/memory"
+
+# QQ。主人和完整权限用户不受名单限制。
+owner_qq = []
+full_access_qq = []
+allowed_users = []   # 留空允许所有私聊
+allowed_groups = []  # 留空允许所有群聊
+member_read_groups = []  # 另行开放给群友的本群成员和群文件查询，留空关闭，仍须通过群白名单
+managed_groups = false  # 开启时只使用主人私聊管理的群名单，初始为空，对主人也生效
+ignored_users = []
+
+# 连续消息等待时间。群内等待时间上限为文字 1200 ms、媒体 2500 ms。
+debounce_text_ms = 2000
+debounce_media_ms = 4500
+debounce_max_ms = 7000
+debounce_typing_extend_ms = 5500
+debounce_typing_max_ms = 20000
+
+# 普通群背景可按名单启用，托管群、单群限额和插话设置见 runtime-notes.md。
+group_context_groups = []
+# group_forward_default_threshold = 200  # 群内长回复合并转发，默认 0 关闭
+group_context_default_limit = 30
+group_context_max_chars = 8000
+
+[group_context_limits]
+# "100000001" = 12  # 单群覆盖，0 关闭普通群背景
+
+[group_forward_thresholds]
+# "100000001" = 100
+# "100000002" = 0  # 即使全局启用，此群也不折叠
+
+[proactive_reply]
+enabled = false
+groups = []  # 普通模式还需要开启群背景，平铺档案可另设插话窗口
+frequency = 200
+max_staleness = 20
+
+[tools]
+enabled = false
+owner_only = false  # 开启时本地资料目录仅主人私聊可用，群工具独立鉴权
+root = "data/tools"  # public/ 供所有会话读取，owner/ 额外供主人私聊读取
+max_rounds = 3
+owner_documents = false  # 主人私聊指定名称后在 owner/generated 新建文本
+background_tasks = false # 主人可用自然语言提交后台任务
+agy_images = false       # 回传 AGY 本轮原生绘图，访客另需 features.guest_images
+
+# 优先用环境变量 OPENAI_API_KEY 或 ANTHROPIC_API_KEY 设置密钥。
+[openai]
+api_base = "https://api.openai.com/v1"
+model = "gpt-4o-mini"
+max_tokens = 4096
+max_history_messages = 60  # 每次请求最多带入最近 60 条历史消息
+timeout_secs = 120
+# temperature = 0.7
+
+# 密钥使用 DEEPSEEK_API_KEY。
+[deepseek]
+api_base = "https://api.deepseek.com/v1"
+model = "deepseek-flash"
+max_tokens = 4096
+max_history_messages = 60
+timeout_secs = 120
+
+[claude]
+api_base = "https://api.anthropic.com"
+model = ""  # 启用前填写模型名，或设置 CLAUDE_MODEL
+max_tokens = 4096
+max_history_messages = 60
+timeout_secs = 120
+
+[interactions]
+share_followup_secs = 3600  # 同一人分享后可追问一小时

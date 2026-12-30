@@ -1,0 +1,10 @@
+[Unit]
+Description=Check 哈基米 after two missed heartbeats
+
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

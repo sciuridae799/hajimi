@@ -1,0 +1,25 @@
+[Unit]
+Description=Hajimi QQ bot (Kovi and Go)
+Wants=container-snowluma.service
+After=container-snowluma.service
+PartOf=container-snowluma.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/mon3tr
+EnvironmentFile=%h/mon3tr/.env
+Environment=HAJIMI_CONFIG=%h/mon3tr/hajimi.toml
+Environment=HAJIMI_BINDING=%h/mon3tr/data/snowluma/.binding
+Environment=RUST_LOG=warn
+Environment=TZ=Asia/Shanghai
+ExecStart=/bin/bash %h/mon3tr/scripts/server/start.sh
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=20
+UMask=0077
+
+[Install]
+WantedBy=default.target

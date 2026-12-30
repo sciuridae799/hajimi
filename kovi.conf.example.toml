@@ -1,0 +1,16 @@
+# Kovi OneBot v11 Connection Template
+# Copy to `./kovi.conf.toml` (gitignored) and set your OneBot server credentials.
+
+[config]
+main_admin = 123456789
+admins = []
+debug = false
+
+[server]
+host = "127.0.0.1"
+port = 3001
+access_token = "change-me-to-a-strong-random-token"
+secure = false
+path = "/"
+# kovi-onebot 0.13.2 在分离模式会拼出 //api 和 //event。使用标准 / 通用端点。
+all_in_one = true

@@ -1,0 +1,612 @@
+#!/usr/bin/env python3
+"""Read-only, account-isolated Douyin (抖音) CLI wrapper for hajimi Guest sessions.
+
+Exposes only public zero-login commands (`info`, `download`) using Douyin's public
+mobile share page (`iesdouyin.com/share/video/<id>/`) without cookies, host `.env`,
+or external daemons. Routes domestic direct, confines extracted media strictly to
+`<media-dir>/dy/` under `/tmp/hajimi-media/` with per-turn caps, converts downloaded
+videos into timestamped frame grids + `.m4a` audio tracks, and deletes raw `.mp4`
+files immediately after extraction.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import html
+import ipaddress
+import json
+import os
+try:
+    import pwd
+except ImportError:
+    pwd = None  # type: ignore[assignment]
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+def _detect_real_home() -> str:
+    env_home = os.environ.get("HAJIMI_REAL_HOME", "").strip()
+    if env_home:
+        return os.path.expanduser(env_home)
+    if pwd is not None and hasattr(os, "getuid"):
+        try:
+            return pwd.getpwuid(os.getuid()).pw_dir
+        except KeyError:
+            pass
+    return os.path.expanduser("~")
+
+
+REAL_HOME = _detect_real_home()
+SCRIPTS_CORE_DIR = os.path.dirname(os.path.realpath(__file__))
+VIDEO_FRAMES_BIN = (
+    os.environ.get("HAJIMI_VIDEO_FRAMES_BIN")
+    or shutil.which("hajimi-video-frames")
+    or os.path.join(REAL_HOME, ".local", "bin", "hajimi-video-frames")
+)
+VIDEO_FRAMES_SWIFT = os.path.join(SCRIPTS_CORE_DIR, "extract_video_frames.swift")
+MEDIA_FRAMES_PY = os.path.join(SCRIPTS_CORE_DIR, "extract_media_frames.py")
+
+_DEFAULT_MEDIA_ROOT = (
+    os.path.join(tempfile.gettempdir(), "hajimi-media")
+    if os.name == "nt"
+    else "/tmp/hajimi-media"
+)
+MEDIA_PARENT_REAL = os.path.realpath(os.environ.get("HAJIMI_MEDIA_ROOT") or _DEFAULT_MEDIA_ROOT)
+
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+
+MAX_OUTPUT_CHARS = 12000
+MAX_DOWNLOAD_CALLS_PER_TURN = 2
+MAX_IMAGES_PER_CALL = 6
+MAX_VIDEO_DOWNLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB raw cap before extraction
+MAX_AUDIO_SECS = 600.0  # 10 minutes
+MAX_AUDIO_BYTES = 20 * 1024 * 1024  # 20 MiB
+MAX_IMAGE_BYTES = 15 * 1024 * 1024  # 15 MiB per image
+HTTP_TIMEOUT_SECS = 20
+DOWNLOAD_TIMEOUT_SECS = 60
+
+ALLOWED_HOSTS = (
+    "douyin.com",
+    "iesdouyin.com",
+    "douyinvod.com",
+    "snssdk.com",
+    "bytedance.com",
+    "byteimg.com",
+    "douyinpic.com",
+)
+INPUT_ALLOWED_HOSTS = (
+    "douyin.com",
+    "iesdouyin.com",
+)
+URL_RE = re.compile(
+    r"https?://(?:[A-Za-z0-9-]+\.)*(?:douyin\.com|iesdouyin\.com)/[^\s\"'<>\\^`{|}，。；！？、【】《》]+",
+    re.IGNORECASE,
+)
+AWEME_ID_RE = re.compile(r"(?:video|note|slides|share/video|share/note)/(\d{10,24})")
+MODAL_ID_RE = re.compile(r"[?&]modal_id=(\d{10,24})")
+PURE_ID_RE = re.compile(r"^\d{10,24}$")
+INDEX_TOKEN_RE = re.compile(r"^[0-9,\-\s]{1,32}$")
+ROUTER_DATA_RE = re.compile(r"window\._ROUTER_DATA\s*=\s*(\{.*?\})\s*</script>", re.S)
+
+
+def validate_media_dir(raw_dir: str) -> str:
+    if not raw_dir or not raw_dir.strip():
+        raise ValueError("--media-dir 不能为空")
+    if "\x00" in raw_dir or ".." in raw_dir.split("/"):
+        raise ValueError(f"非法 media-dir: {raw_dir!r}")
+    real_dir = os.path.realpath(os.path.abspath(raw_dir))
+    if real_dir == MEDIA_PARENT_REAL or not real_dir.startswith(MEDIA_PARENT_REAL + os.sep):
+        raise ValueError("media-dir 必须位于 /tmp/hajimi-media/ 的本轮子目录内")
+    rel = real_dir[len(MEDIA_PARENT_REAL) + 1 :]
+    if "/" in rel or not rel:
+        raise ValueError("media-dir 必须是单层会话目录")
+    if not os.path.isdir(real_dir):
+        raise ValueError(f"media-dir 不存在或不是目录: {raw_dir}")
+    return raw_dir.rstrip("/")
+
+
+def _is_public_ip(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        except OSError:
+            return False
+        if not infos:
+            return False
+        for info in infos:
+            addr = info[4][0]
+            try:
+                ip = ipaddress.ip_address(addr)
+            except ValueError:
+                return False
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_multicast
+                or ip.is_reserved
+                or ip.is_unspecified
+            ):
+                return False
+            if isinstance(ip, ipaddress.IPv4Address) and ip in ipaddress.ip_network("100.64.0.0/10"):
+                return False
+        return True
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _validate_url_host(url: str, allowed_suffixes: Tuple[str, ...]) -> str:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme not in ("http", "https") or not host:
+        raise ValueError(f"非法链接: {url}")
+    if not any(host == h or host.endswith("." + h) for h in allowed_suffixes):
+        raise ValueError(f"不支持的域名: {host}")
+    if not _is_public_ip(host):
+        raise ValueError(f"拒绝访问非公网地址: {host}")
+    return url
+
+
+def extract_target(raw_text: str) -> Tuple[Optional[str], Optional[str]]:
+    """Return (share_or_page_url, aweme_id_if_known)."""
+    text = html.unescape(raw_text or "").replace("\\/", "/").strip()
+    if not text:
+        raise ValueError("缺少抖音链接或作品 ID")
+    if len(text) > 2000:
+        raise ValueError("输入过长")
+    text = " ".join(text.replace("\x00", "").split())
+    if PURE_ID_RE.match(text):
+        return (f"https://www.iesdouyin.com/share/video/{text}/", text)
+    m = URL_RE.search(text)
+    if not m:
+        raise ValueError("仅支持公开抖音链接（v.douyin.com / douyin.com / iesdouyin.com）或纯数字作品 ID")
+    url = _validate_url_host(m.group(0), INPUT_ALLOWED_HOSTS)
+    m_id = AWEME_ID_RE.search(url) or MODAL_ID_RE.search(url)
+    aweme_id = m_id.group(1) if m_id else None
+    return (url, aweme_id)
+
+
+def parse_and_cap_index(raw_index: Optional[str]) -> List[int]:
+    if not raw_index or not raw_index.strip():
+        return list(range(1, MAX_IMAGES_PER_CALL + 1))
+    token = raw_index.strip()
+    if not INDEX_TOKEN_RE.match(token):
+        raise ValueError("--index 格式不合法，示例：1-4 或 1,3,5")
+    picked: List[int] = []
+    for part in token.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            bounds = part.split("-", 1)
+            a, b = int(bounds[0].strip()), int(bounds[1].strip())
+            if a <= 0 or b <= 0 or b < a or (b - a) > 50:
+                raise ValueError(f"--index 区间不合法: {part}")
+            for i in range(a, b + 1):
+                if i not in picked:
+                    picked.append(i)
+        else:
+            val = int(part)
+            if val <= 0:
+                raise ValueError(f"--index 必须为正整数: {part}")
+            if val not in picked:
+                picked.append(val)
+    if not picked:
+        return list(range(1, MAX_IMAGES_PER_CALL + 1))
+    return picked[:MAX_IMAGES_PER_CALL]
+
+
+def _direct_opener() -> urllib.request.OpenerDirector:
+    # Domestic direct: explicitly bypass any HTTP_PROXY / HTTPS_PROXY env vars.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _fetch_share_html(url: str, aweme_id: Optional[str]) -> Tuple[str, str]:
+    opener = _direct_opener()
+    # If we already have aweme_id from www.douyin.com/video/<id>, jump straight to iesdouyin share page.
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    target_url = url
+    if aweme_id and host in ("www.douyin.com", "douyin.com", "m.douyin.com"):
+        target_url = f"https://www.iesdouyin.com/share/video/{aweme_id}/"
+
+    req = urllib.request.Request(
+        target_url,
+        headers={
+            "User-Agent": MOBILE_UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+    )
+    with opener.open(req, timeout=HTTP_TIMEOUT_SECS) as resp:
+        final_url = resp.geturl()
+        body = resp.read(2 * 1024 * 1024).decode("utf-8", errors="ignore")
+
+    if not ROUTER_DATA_RE.search(body):
+        m_id = AWEME_ID_RE.search(final_url) or MODAL_ID_RE.search(final_url)
+        resolved_id = (m_id.group(1) if m_id else None) or aweme_id
+        if resolved_id and "iesdouyin.com/share/" not in final_url:
+            fallback_url = f"https://www.iesdouyin.com/share/video/{resolved_id}/"
+            req2 = urllib.request.Request(
+                fallback_url,
+                headers={
+                    "User-Agent": MOBILE_UA,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "zh-CN,zh;q=0.9",
+                },
+            )
+            with opener.open(req2, timeout=HTTP_TIMEOUT_SECS) as resp2:
+                final_url = resp2.geturl()
+                body = resp2.read(2 * 1024 * 1024).decode("utf-8", errors="ignore")
+
+    return final_url, body
+
+
+def _extract_item_from_router_data(body: str) -> Dict[str, Any]:
+    m = ROUTER_DATA_RE.search(body)
+    if not m:
+        raise ValueError("未能从抖音分享页解析到公开数据（可能作品已删除、设为私密或触发临时风控）")
+    try:
+        data = json.loads(m.group(1))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"解析抖音页面数据失败: {exc}") from exc
+
+    loader = data.get("loaderData") or {}
+    page_obj = None
+    for k, v in loader.items():
+        if isinstance(v, dict) and "videoInfoRes" in v:
+            page_obj = v
+            break
+    if not page_obj:
+        raise ValueError("抖音分享页未包含 videoInfoRes（作品可能不可见或已被下架）")
+
+    info_res = page_obj.get("videoInfoRes") or {}
+    item_list = info_res.get("item_list") or []
+    if not item_list:
+        filter_list = info_res.get("filter_list") or []
+        if filter_list and isinstance(filter_list[0], dict):
+            reason = filter_list[0].get("notice") or filter_list[0].get("detail_msg") or "作品不可访问"
+            raise ValueError(f"抖音作品无法读取: {reason}")
+        raise ValueError("抖音作品列表为空（可能已删除或设为仅自己可见）")
+    return item_list[0]
+
+
+def _pick_image_urls(item: Dict[str, Any]) -> List[str]:
+    images = item.get("images") or []
+    urls: List[str] = []
+    for img in images:
+        if not isinstance(img, dict):
+            continue
+        ul = img.get("url_list") or []
+        chosen = None
+        for u in ul:
+            if isinstance(u, str) and u.startswith("http") and ".heic" not in u.lower():
+                chosen = u
+                break
+        if not chosen and ul and isinstance(ul[0], str) and ul[0].startswith("http"):
+            chosen = ul[0]
+        if chosen:
+            urls.append(chosen)
+    return urls
+
+
+def _pick_video_url(item: Dict[str, Any]) -> Optional[str]:
+    video = item.get("video") or {}
+    play_addr = video.get("play_addr") or {}
+    url_list = play_addr.get("url_list") or []
+    for u in url_list:
+        if isinstance(u, str) and u.startswith("http"):
+            return u
+    vid = play_addr.get("uri")
+    if isinstance(vid, str) and vid.strip():
+        return f"https://aweme.snssdk.com/aweme/v1/play/?video_id={urllib.parse.quote(vid.strip())}&ratio=720p&line=0"
+    return None
+
+
+def _parse_metadata(item: Dict[str, Any], final_url: str) -> Dict[str, Any]:
+    aweme_id = str(item.get("aweme_id") or "")
+    desc = (item.get("desc") or "").strip()
+    author = item.get("author") or {}
+    nickname = (author.get("nickname") or "").strip()
+    unique_id = (author.get("unique_id") or author.get("short_id") or "").strip()
+    stats = item.get("statistics") or {}
+    create_ts = item.get("create_time")
+    create_str = ""
+    if isinstance(create_ts, (int, float)) and create_ts > 0:
+        create_str = datetime.datetime.fromtimestamp(create_ts).strftime("%Y-%m-%d %H:%M:%S")
+    video = item.get("video") or {}
+    duration_ms = video.get("duration") or item.get("duration") or 0
+    duration_secs = round(float(duration_ms) / 1000.0, 1) if isinstance(duration_ms, (int, float)) and duration_ms > 0 else 0.0
+    image_urls = _pick_image_urls(item)
+    video_url = None if image_urls else _pick_video_url(item)
+    kind = "图集" if image_urls else "视频"
+    return {
+        "aweme_id": aweme_id,
+        "kind": kind,
+        "desc": desc,
+        "author": nickname,
+        "author_id": unique_id,
+        "create_time": create_str,
+        "duration_secs": duration_secs,
+        "digg_count": int(stats.get("digg_count") or 0),
+        "comment_count": int(stats.get("comment_count") or 0),
+        "collect_count": int(stats.get("collect_count") or 0),
+        "share_count": int(stats.get("share_count") or 0),
+        "image_urls": image_urls,
+        "video_url": video_url,
+        "share_url": f"https://www.douyin.com/video/{aweme_id}" if aweme_id else final_url,
+    }
+
+
+def _format_meta(meta: Dict[str, Any]) -> str:
+    lines = [
+        f"类型: 抖音{meta['kind']} | 作品ID: {meta['aweme_id'] or '未知'}",
+        f"作者: {meta['author'] or '未知'}" + (f" (@{meta['author_id']})" if meta["author_id"] else ""),
+    ]
+    if meta["create_time"]:
+        lines.append(f"发布时间: {meta['create_time']}")
+    if meta["duration_secs"] > 0:
+        lines.append(f"时长: {meta['duration_secs']} 秒")
+    if meta["image_urls"]:
+        lines.append(f"配图数量: {len(meta['image_urls'])} 张")
+    lines.append(
+        f"互动: 点赞 {meta['digg_count']} | 评论 {meta['comment_count']} | 收藏 {meta['collect_count']} | 分享 {meta['share_count']}"
+    )
+    lines.append(f"文案: {meta['desc'] or '(无文字)'}")
+    lines.append(f"链接: {meta['share_url']}")
+    return "\n".join(lines)
+
+
+def _load_turn_state(media_dir: str) -> Dict[str, int]:
+    path = os.path.join(media_dir, ".dy_state.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return {"downloads": int(data.get("downloads") or 0)}
+    except (OSError, ValueError):
+        pass
+    return {"downloads": 0}
+
+
+def _save_turn_state(media_dir: str, state: Dict[str, int]) -> None:
+    path = os.path.join(media_dir, ".dy_state.json")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except OSError:
+        pass
+
+
+def _stream_download(url: str, dest: str, max_bytes: int, timeout: int = DOWNLOAD_TIMEOUT_SECS) -> int:
+    opener = _direct_opener()
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": MOBILE_UA,
+            "Referer": "https://www.iesdouyin.com/",
+        },
+    )
+    written = 0
+    with opener.open(req, timeout=timeout) as resp:
+        final_host = (urllib.parse.urlparse(resp.geturl()).hostname or "").lower()
+        if not final_host or not _is_public_ip(final_host):
+            raise ValueError(f"拒绝下载非公网媒体地址: {final_host}")
+        cl_raw = resp.headers.get("Content-Length")
+        if cl_raw and cl_raw.isdigit() and int(cl_raw) > max_bytes:
+            raise ValueError(f"媒体体积超限 ({int(cl_raw)} > {max_bytes} bytes)")
+        with open(dest, "wb") as fw:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > max_bytes:
+                    raise ValueError(f"媒体体积超限 (> {max_bytes} bytes)")
+                fw.write(chunk)
+    return written
+
+
+def _extract_video_frames_and_audio(
+    video_path: str,
+    grid_path: str,
+    max_frames: int,
+    audio_out: Optional[str],
+) -> Dict[str, Any]:
+    clamped = max(1, min(12, int(max_frames)))
+    if os.path.isfile(VIDEO_FRAMES_BIN) and os.access(VIDEO_FRAMES_BIN, os.X_OK):
+        cmd = [VIDEO_FRAMES_BIN, video_path, grid_path, str(clamped)]
+    elif sys.platform == "darwin" and os.path.isfile(VIDEO_FRAMES_SWIFT) and shutil.which("swift"):
+        cmd = ["swift", VIDEO_FRAMES_SWIFT, video_path, grid_path, str(clamped)]
+    elif os.path.isfile(MEDIA_FRAMES_PY):
+        cmd = [sys.executable, MEDIA_FRAMES_PY, "video", video_path, grid_path, str(clamped)]
+    else:
+        raise RuntimeError("未找到可用的视频抽帧与音轨提取组件")
+
+    if audio_out:
+        cmd.extend(
+            [
+                "--audio-out",
+                audio_out,
+                "--max-audio-secs",
+                str(MAX_AUDIO_SECS),
+                "--max-audio-bytes",
+                str(MAX_AUDIO_BYTES),
+            ]
+        )
+
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    stdout = (res.stdout or "").strip()
+    if res.returncode != 0 or not stdout:
+        err_detail = (res.stderr or stdout or "unknown error").strip()[:300]
+        raise RuntimeError(f"视频抽帧/音轨提取失败: {err_detail}")
+    # Swift interpreter may print compiler warnings to stderr, JSON is on stdout's last line.
+    last_line = stdout.splitlines()[-1].strip()
+    info = json.loads(last_line)
+    if not info.get("ok"):
+        raise RuntimeError(f"视频解析失败: {info.get('error') or 'unknown'}")
+    return info
+
+
+def cmd_info(args: argparse.Namespace) -> int:
+    url, aweme_id = extract_target(args.target)
+    final_url, body = _fetch_share_html(url, aweme_id)
+    item = _extract_item_from_router_data(body)
+    meta = _parse_metadata(item, final_url)
+    out = _format_meta(meta)[:MAX_OUTPUT_CHARS]
+    if args.json:
+        # The QQ reader fetches only selected public photos. Never expose a video URL.
+        title = item.get("title") or (item.get("image_post_info") or {}).get("title")
+        caption = meta["desc"]
+        if isinstance(title, str) and title.strip() and title.strip() not in caption:
+            caption = title.strip() + "\n" + caption
+            out = title.strip() + "\n" + out
+        out = json.dumps({"text": out[:MAX_OUTPUT_CHARS], "caption": caption[:MAX_OUTPUT_CHARS],
+                          "images": meta["image_urls"]}, ensure_ascii=False)
+    sys.stdout.write(out + "\n")
+    return 0
+
+
+def cmd_download(args: argparse.Namespace) -> int:
+    media_dir = validate_media_dir(args.media_dir)
+    state = _load_turn_state(media_dir)
+    if state["downloads"] >= MAX_DOWNLOAD_CALLS_PER_TURN:
+        sys.stderr.write(
+            f"本轮抖音媒体下载已达上限（最多 {MAX_DOWNLOAD_CALLS_PER_TURN} 次），可改用 dyscope info 读取文字信息\n"
+        )
+        return 1
+
+    url, aweme_id = extract_target(args.target)
+    final_url, body = _fetch_share_html(url, aweme_id)
+    item = _extract_item_from_router_data(body)
+    meta = _parse_metadata(item, final_url)
+
+    out_dir = os.path.join(media_dir, "dy")
+    os.makedirs(out_dir, exist_ok=True)
+    safe_id = re.sub(r"[^0-9A-Za-z_-]", "", meta["aweme_id"]) or "item"
+
+    lines = [_format_meta(meta), ""]
+
+    if meta["image_urls"]:
+        indices = parse_and_cap_index(args.index)
+        saved_imgs: List[str] = []
+        for idx in indices:
+            if idx > len(meta["image_urls"]):
+                continue
+            img_url = meta["image_urls"][idx - 1]
+            ext = ".jpg"
+            lower_path = urllib.parse.urlparse(img_url).path.lower()
+            for cand in (".png", ".webp", ".jpeg", ".jpg"):
+                if lower_path.endswith(cand):
+                    ext = cand
+                    break
+            dest = os.path.join(out_dir, f"dy_{safe_id}_{idx}{ext}")
+            _stream_download(img_url, dest, MAX_IMAGE_BYTES)
+            saved_imgs.append(dest)
+        state["downloads"] += 1
+        _save_turn_state(media_dir, state)
+        lines.append(f"已下载图片（{len(saved_imgs)}/{len(meta['image_urls'])} 张，可用 read_file 逐张查看）：")
+        for p in saved_imgs:
+            lines.append(f"- {p}")
+    else:
+        video_url = meta["video_url"]
+        if not video_url:
+            raise ValueError("未能提取到视频直链")
+        tmp_mp4 = os.path.join(out_dir, f".tmp_{safe_id}.mp4")
+        grid_png = os.path.join(out_dir, f"dy_{safe_id}_frames.png")
+        audio_m4a = None if args.no_audio else os.path.join(out_dir, f"dy_{safe_id}_audio.m4a")
+        try:
+            video_bytes = _stream_download(video_url, tmp_mp4, MAX_VIDEO_DOWNLOAD_BYTES)
+            if os.environ.get("HAJIMI_OFFLINE_FRAMES") == "1":
+                # Mon3tr processes the file in its offline FFmpeg sandbox.
+                os.replace(tmp_mp4, os.path.join(out_dir, "preview.mp4"))
+                state["downloads"] += 1
+                _save_turn_state(media_dir, state)
+                print(_format_meta(meta))
+                return 0
+            info = _extract_video_frames_and_audio(
+                tmp_mp4,
+                grid_png,
+                max_frames=args.frames,
+                audio_out=audio_m4a,
+            )
+        finally:
+            try:
+                if os.path.exists(tmp_mp4):
+                    os.remove(tmp_mp4)
+            except OSError:
+                pass
+
+        state["downloads"] += 1
+        _save_turn_state(media_dir, state)
+        lines.append(
+            f"已拉取视频（{video_bytes / 1024 / 1024:.2f} MiB，时长 {info.get('duration_secs', 0)} 秒，已自动清理原视频）："
+        )
+        if info.get("grid_path") and os.path.isfile(info["grid_path"]):
+            lines.append(f"- 画面抽帧拼图（{info.get('sampled_frames', 0)} 帧，可用 read_file 查看）: {info['grid_path']}")
+        if info.get("audio_path") and os.path.isfile(info["audio_path"]):
+            ab = int(info.get("audio_bytes") or 0)
+            lines.append(
+                f"- 提取音轨（{ab / 1024 / 1024:.2f} MiB，可用 read_file 直接收听）: {info['audio_path']}"
+            )
+        elif info.get("has_audio") and not args.no_audio:
+            reason = info.get("audio_skipped_reason") or "未导出"
+            lines.append(f"- 音轨未导出（原因: {reason}）")
+        else:
+            lines.append("- 该视频无音轨或已跳过音轨提取")
+
+    sys.stdout.write("\n".join(lines)[:MAX_OUTPUT_CHARS] + "\n")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="dyscope", description="Read-only zero-login Douyin wrapper")
+    p.add_argument("--media-dir", required=True, help="Turn media directory under /tmp/hajimi-media/")
+    sub = p.add_subparsers(dest="subcmd", required=True)
+
+    p_info = sub.add_parser("info", help="Fetch public Douyin video/note metadata and caption")
+    p_info.add_argument("--json", action="store_true", help="Return metadata and public image URLs for the QQ reader")
+    p_info.add_argument("target", help="Douyin share text, URL, or numeric aweme_id")
+    p_info.set_defaults(func=cmd_info)
+
+    p_dl = sub.add_parser("download", help="Download Douyin images or extract video frames + audio")
+    p_dl.add_argument("target", help="Douyin share text, URL, or numeric aweme_id")
+    p_dl.add_argument("--index", default=None, help="Image indices for photo posts (e.g. 1-4)")
+    p_dl.add_argument("--frames", type=int, default=9, help="Frame count for video contact sheet (1-12)")
+    p_dl.add_argument("--no-audio", action="store_true", help="Skip extracting audio track for videos")
+    p_dl.set_defaults(func=cmd_download)
+    return p
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+        validate_media_dir(args.media_dir)
+        return int(args.func(args))
+    except Exception as exc:
+        sys.stderr.write(f"dyscope 错误: {exc}\n")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

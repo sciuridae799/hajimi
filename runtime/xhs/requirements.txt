@@ -1,0 +1,6 @@
+# JoeanAmier/XHS-Downloader 798efad, public HTML reader only
+curl-cffi==0.17.0
+certifi==2026.11.20
+cffi==2.1.1
+pycparser==3.12
+lxml==6.2.1

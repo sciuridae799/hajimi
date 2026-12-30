@@ -1,0 +1,51 @@
+// Read-only subset of lumina37/aiotieba (Unlicense), api/get_posts/protobuf and api/_protobuf.
+// https://github.com/lumina37/aiotieba/tree/02a503f205ab8b982efe4786e13e670cd97e7677/src/aiotieba/api
+// protoc --go_out=. --go_opt=paths=source_relative page.proto
+syntax = "proto3";
+package tieba;
+option go_package = "hajimi-go/core/internal/tieba";
+message CommonReq {
+    int32 _client_type = 1;
+    string _client_version = 2;
+}
+message PbPageReqIdl {
+    message DataReq {
+        CommonReq common = 25;
+        int64 kz = 4;
+        int32 rn = 13;
+        int32 pn = 18;
+    }
+    DataReq data = 1;
+}
+message PbPageResIdl {
+    message Error { int32 errorno = 1; }
+    Error error = 1;
+    message DataRes {
+        repeated Post post_list = 6;
+        ThreadInfo thread = 8;
+    }
+    DataRes data = 2;
+}
+message User {
+    string name = 3;
+    string name_show = 4;
+}
+message ThreadInfo {
+    int64 id = 1;
+    string title = 3;
+    User author = 18;
+    int64 first_post_id = 40;
+}
+message Post {
+    int64 id = 1;
+    uint32 floor = 3;
+    repeated PbContent content = 5;
+    int64 tid = 46;
+}
+message PbContent {
+    uint32 type = 1;
+    string text = 2;
+    string src = 4;
+    string big_cdn_src = 9;
+    string origin_src = 25;
+}
