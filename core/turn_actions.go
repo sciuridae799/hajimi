@@ -14,6 +14,7 @@ type turnActions struct {
 	job, document, drawing, page, setting string
 	intent                                string
 	checked                               bool
+	dispatchPreview                       bool
 }
 
 var (

@@ -107,3 +107,54 @@ func TestConfirmationScope(t *testing.T) {
 		t.Fatal("expired")
 	}
 }
+
+func TestPersonalMemoryConfirmationAndForget(t *testing.T) {
+	q := permissionQQ(t)
+	q.cfg.MemoryDir = t.TempDir()
+	m := Incoming{Channel: "qq", UserID: 8, GroupID: 42, IsGroup: true, AtBot: true, qq: q, messageID: 1}
+	key, _ := m.chatKey()
+	seed := learnedMemory{Facts: []memoryFact{{"偏好", "语言", "Go lang"}, {"偏好", "饮料", "茶"}}}
+	if err := saveJSON(q.cfg.learnedPath(m, key), seed); err != nil {
+		t.Fatal(err)
+	}
+	prepare := func() string {
+		reply := q.prepareConfirmation(m, requestedAction{Action: "clear"}, "清空")
+		if !strings.Contains(reply, "@") || !strings.Contains(reply, "引用") {
+			t.Error("群聊确认需要说明 @ 和引用限制")
+		}
+		_, rest, _ := strings.Cut(reply, "「确认 ")
+		code, _, _ := strings.Cut(rest, "」")
+		return "确认 " + code
+	}
+	confirm := func(user, id int64, code string) string {
+		in := m
+		in.Text, in.UserID = code, user
+		return (<-q.Submit(QQEvent{Incoming: in, MessageID: id})).Reply
+	}
+	code := prepare()
+	<-q.Submit(QQEvent{Incoming: m, MessageID: 1, Notice: "recall"})
+	if reply := confirm(8, 2, code); !strings.Contains(reply, "失效") {
+		t.Fatal(reply)
+	}
+	m.messageID = 3
+	code = prepare()
+	confirm(7, 4, code)
+	if book, err := q.cfg.learned(m, key); err != nil || len(book.Facts) != 2 {
+		t.Fatal(book, err)
+	}
+	reply := confirm(8, 5, code)
+	if book, err := q.cfg.learned(m, key); err != nil || len(book.Facts) != 0 || !strings.Contains(confirm(8, 6, code), "无效") {
+		t.Fatal(reply, book, err)
+	}
+
+	m = Incoming{Channel: "qq", UserID: 8, FriendPrivate: true, qq: q, messageID: 7, Text: "忘掉 Go lang"}
+	key, _ = m.chatKey()
+	if err := saveJSON(q.cfg.learnedPath(m, key), seed); err != nil {
+		t.Fatal(err)
+	}
+	s := toolScope{cfg: q.cfg.Tools, renderTurn: &turn{ctx: t.Context(), msg: m, cmd: Command{Kind: Ask}}}
+	reply = s.applyRequest("qq_personal_memory", requestedAction{Action: "forget", Target: "Go lang"})
+	if book, err := q.cfg.learned(m, key); err != nil || !slices.Equal(book.Facts, seed.Facts[1:]) {
+		t.Fatal(reply, book, err)
+	}
+}

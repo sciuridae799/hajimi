@@ -326,7 +326,7 @@ func actionReceipt(s string) bool {
 }
 
 func (q *QQ) decorate(m Incoming, g *groupLog, r *TaskResult) {
-	if r.Err != nil || r.Reply == "" || !r.chatReply && !slices.Contains([]CommandKind{Ask, New, QueueAsk, ForkSide, ForkTakeover, Stop}, r.Command.Kind) {
+	if r.Err != nil || r.Verbatim || r.Reply == "" || !r.chatReply && !slices.Contains([]CommandKind{Ask, New, QueueAsk, ForkSide, ForkTakeover, Stop}, r.Command.Kind) {
 		return
 	}
 	r.Reply = cqMention.ReplaceAllString(r.Reply, "[at:$1]")

@@ -674,6 +674,8 @@ func (s *scheduler) complete(t *turn, reply string, err error) {
 			t.driver.bind(r.Current.ID)
 		}
 		r.Reply = reply
+		// 代发预览必须与 QQ 最终收到的纯文本一致，不能经过 Markdown 清理或分条。
+		r.Verbatim = t.actions.dispatchPreview && reply == t.actions.setting
 		r.Images = t.extraImages
 		r.chatReply = t.chatReply
 		r.shareRead = t.shareRead

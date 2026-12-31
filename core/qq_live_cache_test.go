@@ -141,3 +141,23 @@ func TestQQGroupLiveFailedWriteAndLateReplay(t *testing.T) {
 		t.Fatal("撤回内容被恢复")
 	}
 }
+
+func TestSyncCorrectsLiveTimeOnly(t *testing.T) {
+	chat := liveChatFixture(t)
+	q := chat.QQ(t.Context())
+	q.cacheGroupLine(42, line{id: 10, user: 9, stamp: time.Unix(1000, 0), text: "公开投影"})
+	target := historyTarget(42, 0)
+	row := historyRow{ID: "10", Sender: "9", Text: "仅供历史查询的正文", Time: 1100}
+	for _, stamp := range []int64{1100, 1200} {
+		row.Time = stamp
+		snap, err := q.historyCache(t.Context(), target, object{"rows": []historyRow{row}})
+		if err != nil || len(snap.Rows) != 1 || snap.Rows[0].Time != stamp || snap.Rows[0].Text != row.Text {
+			t.Fatal(err, snap.Rows)
+		}
+	}
+	restored := chat.QQ(t.Context())
+	g := restored.groups[42]
+	if g == nil || len(g.lines) != 1 || g.lines[0].stamp.Unix() != 1200 || g.lines[0].text != "公开投影" {
+		t.Fatal("恢复的时间或群背景错误")
+	}
+}

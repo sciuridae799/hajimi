@@ -21,7 +21,8 @@ var excludePictureRequest = regexp.MustCompile(`(?i)(?:不要|不用|不准|别|
 
 func (s *qqReadScope) canSearchImages() bool {
 	m := s.msg
-	if s.noSearch || s.textOnly || s.shared || m.qq == nil || m.lookup == nil || m.jobGroup != nil || m.Card.URL != "" || len(m.media) != 0 || len(m.refs) != 0 ||
+	// 只有支持网页预查的模型能在预查阶段选中 platform。其他模型沿用独立的搜图授权和原话校验。
+	if s.noSearch || (s.textOnly && (s.client == nil || s.client.deepseek)) || s.shared || m.qq == nil || m.lookup == nil || m.jobGroup != nil || m.Card.URL != "" || len(m.media) != 0 || len(m.refs) != 0 ||
 		s.privateRead || strings.TrimSpace(m.Text) == "" || privateSearchContent.MatchString(m.Text) || excludePictureRequest.MatchString(m.Text) {
 		return false
 	}

@@ -254,17 +254,28 @@ def main():
                 data.update(news=news, news_collected=now)
             else:
                 print("有效新闻不足 10 条，保留上次缓存", file=sys.stderr)
-        if data == old and args.scheduled:
+        # 本地采集和远端写入是两次独立提交。断网后再次运行只需补传。
+        pending = path.with_suffix(".sync-pending")
+        if data == old and args.scheduled and not (args.sync_to and pending.exists()):
             return
         if not data.get("news") and not data.get("items"):
             raise SystemExit("未取得可用资料")
         data.setdefault("source", RANK)
         body = json.dumps(data, ensure_ascii=False).encode()
+        if args.sync_to:
+            pending.touch(mode=0o600)
         if data != old:
             save(path, body)
         print(today, "梗", len(data.get("items", [])), "新闻", len(data.get("news", [])))
         if args.sync_to:
-            sync(args.sync_to, body)
+            try:
+                sync(args.sync_to, body)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as err:
+                if not args.scheduled or isinstance(err, subprocess.CalledProcessError) and err.returncode != 255:
+                    raise
+                time.sleep(5)
+                sync(args.sync_to, body)
+            pending.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

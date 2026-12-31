@@ -74,3 +74,20 @@ func TestDailyNewsFreshness(t *testing.T) {
 		t.Fatal(bg)
 	}
 }
+
+func TestPictureToolWithoutWebProvider(t *testing.T) {
+	q := permissionQQ(t)
+	q.cfg.Features.ExternalImages = true
+	m := Incoming{Channel: "qq", UserID: 7, FriendPrivate: true, qq: q, messageID: 8, Text: "帮我找一张向日葵的图片", lookup: func(context.Context, string, string) object { t.Fatal("unexpected QQ action"); return nil }}
+	tools := q.cfg.conversationTools(t.Context(), m, 1, false)
+	tools.renderTurn = &turn{ctx: t.Context(), msg: m, cmd: Command{Kind: Ask}}
+	tools.decision = &modelClient{}
+	tools.public.client = tools.decision
+	if !tools.public.canSearchImages() {
+		t.Fatal("未授权")
+	}
+	tools.beforeReply(t.Context())
+	if !tools.public.canSearchImages() || tools.public.canSearchSite() {
+		t.Fatal("文字预查不可用时，独立搜图权限被改变")
+	}
+}

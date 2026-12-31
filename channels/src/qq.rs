@@ -350,24 +350,6 @@ fn message_to_onebot_segments(msg: &Message) -> Vec<Value> {
         .collect()
 }
 
-fn dispatch_event_reply(event: &MsgEvent, msg: Message) {
-    if let Some(temp_gid) = temp_session_group_id(event) {
-        let segments = message_to_onebot_segments(&msg);
-        let send_msg = kovi::bot::SendApi::new(
-            "send_private_msg",
-            serde_json::json!({
-                "user_id": event.user_id,
-                "group_id": temp_gid,
-                "message": segments,
-                "auto_escape": false,
-            }),
-        );
-        kovi::bot::runtimebot::send_api_request_with_forget(&event.api_tx, send_msg);
-    } else {
-        event.reply(msg);
-    }
-}
-
 // 只允许对原始事件里的媒体段调用固定的 OneBot API。对方发来的文字不作为路径。
 pub(crate) async fn fetch(bot: &RuntimeBot, action: &str, args: Value) -> Value {
     match tokio::time::timeout(Duration::from_secs(6), bot.send_api_return(action, args)).await {
@@ -821,9 +803,8 @@ pub(crate) async fn publish(
                 if !sent && e.is_group() && !no_quote && !bubble.is_empty() {
                     msg = prepend_reply_segment(msg, if quote == 0 { e.message_id } else { quote });
                 }
-                if !e.is_group() && layout.is_empty() && !bubble.is_empty() {
-                    dispatch_event_reply(e, msg);
-                } else if !send_segments(target, msg).await {
+                // Kovi 并发派发 API 请求。私聊也等本条回执，再放行下一条或下一轮。
+                if !send_segments(target, msg).await {
                     return false;
                 }
                 sent = true;

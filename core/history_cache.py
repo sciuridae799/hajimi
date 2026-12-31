@@ -73,9 +73,11 @@ def add(rows, live=False):
                 continue
         else:
             cursor = db.execute(insert + """DO UPDATE SET Text=excluded.Text, Sender=excluded.Sender, Name=excluded.Name, Hint=excluded.Hint,
+            Time=CASE WHEN excluded.Time>0 THEN excluded.Time ELSE msgs.Time END,
             LiveOnly=0, Live=CASE WHEN msgs.Sender=excluded.Sender THEN msgs.Live END,
-            Segments=CASE WHEN msgs.Text=excluded.Text THEN COALESCE(excluded.Segments,msgs.Segments) ELSE excluded.Segments END
+            Segments=CASE WHEN msgs.Sender=excluded.Sender AND msgs.Text=excluded.Text THEN COALESCE(excluded.Segments,msgs.Segments) ELSE excluded.Segments END
             WHERE msgs.LiveOnly=1 OR msgs.Text != excluded.Text OR msgs.Name != excluded.Name OR msgs.Hint != excluded.Hint OR msgs.Sender != excluded.Sender
+            OR (excluded.Time>0 AND msgs.Time!=excluded.Time)
             OR (excluded.Segments IS NOT NULL AND msgs.Segments IS NOT excluded.Segments)""", row)
         if cursor.rowcount and indexed:
             changed = db.execute("SELECT rowid FROM msgs WHERE ID=?", (row["ID"],)).fetchone()
@@ -128,9 +130,10 @@ if os.path.exists(legacy):
 if op.get("writeOnly"):
     sys.exit(0)
 if "restore" in op:
-    rows = db.execute("""SELECT Live FROM msgs WHERE Live IS NOT NULL AND ID NOT IN (SELECT ID FROM recalled)
+    rows = db.execute("""SELECT Live,Time FROM msgs WHERE Live IS NOT NULL AND ID NOT IN (SELECT ID FROM recalled)
                          ORDER BY Time DESC,Hint DESC,rowid DESC LIMIT 256 OFFSET ?""", (op["restore"],))
-    json.dump(dict(live=[json.loads(r[0]) for r in rows]), sys.stdout, ensure_ascii=False)
+    # 仅用同步校正后的时间覆盖实时投影，不将同步正文或附件带进群背景。
+    json.dump(dict(live=[dict(json.loads(r["Live"]), Time=r["Time"]) for r in rows]), sys.stdout, ensure_ascii=False)
     sys.exit(0)
 if "check" in op:
     hidden = [key for key in op["check"] if db.execute("SELECT 1 FROM recalled WHERE ID=?", (key,)).fetchone()]

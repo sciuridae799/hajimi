@@ -46,13 +46,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if value := os.Getenv("HAJIMI_TEST_QQ"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 64)
+	testUser := os.Getenv("HAJIMI_TEST_QQ")
+	if testUser != "" {
+		id, err := strconv.ParseInt(testUser, 10, 64)
 		if err != nil || id <= 0 {
 			return errors.New("HAJIMI_TEST_QQ 应为测试发信人的 QQ 号")
 		}
 		cfg.OwnerQQ = nil
 		cfg.FullAccessQQ = nil
+		cfg.ManagedGroups = false
 		cfg.AllowedGroups = []int64{0}
 		cfg.AllowedUsers = []int64{id}
 		cfg.StatePath = filepath.Join(filepath.Dir(cfg.StatePath), "qq-test-sessions.json")
@@ -97,7 +99,10 @@ func run() error {
 			}
 		}
 	}
-	go qq.Maintain(ctx, lookup(0))
+	// 测试会话和正式会话的索引分开，但申请、后台任务等文件位于同一目录。
+	if testUser == "" {
+		go qq.Maintain(ctx, lookup(0))
+	}
 	busy := os.Getenv("MON3TR_BUSY_FILE")
 	var busyMu sync.Mutex
 	active := 0
@@ -143,6 +148,9 @@ func run() error {
 			continue
 		}
 		id := event.ID
+		if testUser != "" && (event.Notice == "request" || event.Notice == "gray_tip") {
+			continue
+		}
 		event.Lookup = lookup(id)
 		if event.HasMedia {
 			event.Fetch = func(ctx context.Context) ([]core.Attachment, error) {

@@ -233,7 +233,11 @@ func (s toolScope) definitions(claude bool) []object {
 			props["query"] = object{"type": "string", "description": "公开关键词，空格分隔，可加检索用途词。"}
 			schema["required"] = []string{"query"}
 		} else if fn.name == "qq_meme" {
-			props["action"] = object{"type": "string", "enum": []string{"search", "detail", "recent", "hot"}}
+			actions := []string{"search", "detail", "recent"}
+			if !s.public.textOnly {
+				actions = append(actions, "hot")
+			}
+			props["action"] = object{"type": "string", "enum": actions}
 			props["query"] = object{"type": "string", "description": "search 传本轮公开梗词，detail 传刚查到的 slug（无 slug 时用词条名）"}
 		} else if fn.name == "qq_group_info" || fn.name == "qq_group_status" || fn.name == "qq_hotwords" || fn.name == "owner_pending" {
 			// 群由已授权的本轮会话确定。

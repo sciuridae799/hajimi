@@ -75,8 +75,8 @@ func (tools toolScope) beforeReply(ctx context.Context) string {
 		}
 		result = s.lookUpMeme("search", p.Query)
 		// 仅用查到的同名词条继续查正文，避免列表摘要截断具体语境。
-		if strings.Contains(result, "\n 1. "+p.Query+" ") {
-			if detail := s.lookUpMeme("detail", p.Query); strings.HasPrefix(detail, "梗词条：") {
+		if slug := exactMemeSlug(result, p.Query); slug != "" {
+			if detail := s.lookUpMeme("detail", slug); strings.HasPrefix(detail, "梗词条：") {
 				result = detail
 			}
 		} else if !strings.Contains(result, "\n 1. ") && s.ctx.Err() == nil {

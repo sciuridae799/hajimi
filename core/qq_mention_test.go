@@ -96,3 +96,27 @@ func TestRemainingGroupMember(t *testing.T) {
 		}
 	}
 }
+
+func TestRecallBetweenMentionAndPoke(t *testing.T) {
+	q := permissionQQ(t)
+	m := Incoming{Channel: "qq", UserID: 7, GroupID: 42, IsGroup: true, AtBot: true}
+	p := &part{QQEvent: QQEvent{Incoming: m, SelfID: 99, MessageID: 123}}
+	mentioned := false
+	p.Lookup = func(_ context.Context, action, _ string) object {
+		switch action {
+		case "get_group_member_list":
+			return object{"ok": true, "result": []any{object{"user_id": 11, "card": "青柠"}}}
+		case "send_group_msg":
+			mentioned = true
+			<-q.Submit(QQEvent{Incoming: m, MessageID: p.MessageID, Notice: "recall"})
+			return object{"ok": true, "result": object{"message_id": 66}}
+		default:
+			t.Errorf("撤回后仍发起 %s", action)
+			return nil
+		}
+	}
+	q.memberAction(t.Context(), p, "青柠", true, true)
+	if !mentioned {
+		t.Fatal("未点名")
+	}
+}

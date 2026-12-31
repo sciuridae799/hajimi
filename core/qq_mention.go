@@ -57,10 +57,13 @@ func (q *QQ) memberAction(ctx context.Context, p *part, name string, at, poke bo
 	if target == 0 || target == p.SelfID || !q.chat.sessions.authorize(&Incoming{Channel: "qq", GroupID: p.GroupID, IsGroup: true, UserID: target}) {
 		return "没找到可点名的群友。"
 	}
-	q.mu.Lock()
-	recalled := !q.recalled[key].IsZero()
-	q.mu.Unlock()
-	if recalled || ctx.Err() != nil || !q.allowedGroup(p.GroupID) || !q.chat.sessions.authorize(&p.Incoming) {
+	// 合并消息中只撤回一条时，整轮上下文仍可能有效。每个动作前都核对原消息。
+	recalled := func() bool {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		return !q.recalled[key].IsZero()
+	}
+	if recalled() || ctx.Err() != nil || !q.allowedGroup(p.GroupID) || !q.chat.sessions.authorize(&p.Incoming) {
 		return ""
 	}
 	if at {
@@ -70,6 +73,9 @@ func (q *QQ) memberAction(ctx context.Context, p *part, name string, at, poke bo
 		}
 	}
 	if poke {
+		if recalled() {
+			return ""
+		}
 		if ctx.Err() != nil || !q.allowedGroup(p.GroupID) || !q.chat.sessions.authorize(&p.Incoming) || !q.chat.sessions.authorize(&Incoming{Channel: "qq", IsGroup: true, GroupID: p.GroupID, UserID: target}) {
 			return "戳一戳已取消。"
 		}

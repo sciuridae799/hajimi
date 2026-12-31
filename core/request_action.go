@@ -203,7 +203,8 @@ func (s toolScope) applyRequest(name string, r requestedAction) string {
 		key, _ := m.chatKey()
 		var msg string
 		var err error
-		if m.IsGroup {
+		// 手动笔记的名称只能是单词，含空格的目标按完整自动记忆匹配。
+		if _, rest := splitWord(r.Target); m.IsGroup || rest != "" {
 			msg, err = cfg.manageLearned(m, key, "记忆管理 删除 "+r.Target)
 		} else {
 			msg, err = cfg.editMemory(m, key, Command{Kind: Forget, Argument: r.Target})
@@ -272,6 +273,12 @@ func (s toolScope) applyRequest(name string, r requestedAction) string {
 		if !cfg.privateOwner(m) {
 			return denied
 		}
+		// 和定时检查、直接命令共用同一把锁，避免旧计划覆盖新设置。
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if t.ctx.Err() != nil {
+			return denied
+		}
 		return q.careCommand(m, r.Value)
 	case "拉黑", "解除拉黑", "代发私聊", "审批":
 		if !mentionNumber.MatchString(r.Target) || number(r.Target) <= 0 || !strings.Contains(m.Text, r.Target) {
@@ -284,9 +291,14 @@ func (s toolScope) applyRequest(name string, r requestedAction) string {
 		return denied
 	}
 	if r.Action == "代发群" || r.Action == "代发私聊" {
-		if !cfg.Features.Outbound || strings.TrimSpace(r.Value) == "" || !strings.Contains(m.Text, r.Value) || len([]rune(r.Value)) > 500 {
+		if !q.canDispatch(r.Action, number(r.Target)) {
+			return denied
+		}
+		if strings.TrimSpace(r.Value) == "" || !strings.Contains(m.Text, r.Value) || len([]rune(r.Value)) > 500 {
 			return "请明确提供要发送的原文，尚未发送。"
 		}
+		t.actions.dispatchPreview = true
+		return q.prepareConfirmation(m, r, r.Action+" "+r.Target+"，原文「"+r.Value+"」")
 	} else if r.Action == "审批" {
 		if !cfg.Features.Approvals || !slices.Contains([]string{"同意", "拒绝"}, r.Value) {
 			return denied
@@ -309,7 +321,18 @@ func (s toolScope) applyRequest(name string, r requestedAction) string {
 	} else {
 		r.Value = ""
 	}
-	return q.prepareConfirmation(m, r, r.Action+" "+r.Target+" "+r.Value)
+	return q.prepareConfirmation(m, r, r.Action+" "+r.Target)
+}
+
+// 预览和实际发送分别检查，确认期间名单可能变化。
+func (q *QQ) canDispatch(action string, id int64) bool {
+	if id <= 0 || !q.cfg.Live().Features.Outbound {
+		return false
+	}
+	if action == "代发群" {
+		return q.allowedGroup(id)
+	}
+	return action == "代发私聊" && q.chat.sessions.authorize(&Incoming{Channel: "qq", UserID: id})
 }
 
 // 群名仅从当前账号实际加入的群里解析。重名时不按列表顺序猜测。
@@ -365,7 +388,11 @@ func (q *QQ) prepareConfirmation(m Incoming, r requestedAction, preview string) 
 	p := &pendingAction{r, rand.Text()[:8], m.messageID, time.Now().Add(3 * time.Minute)}
 	q.directory.Store(k, p)
 	time.AfterFunc(3*time.Minute, func() { q.directory.CompareAndDelete(k, p) })
-	return "尚未执行。" + strings.TrimSpace(preview) + "。确定请在 3 分钟内单独回复「确认 " + p.code + "」，否则自动取消。"
+	where := "在此私聊"
+	if m.IsGroup {
+		where = "在本群 @ 我并"
+	}
+	return "尚未执行。" + strings.TrimSpace(preview) + "。请" + where + "单独发送「确认 " + p.code + "」，不要引用消息。确认码 3 分钟内有效。"
 }
 
 // 在普通聊天前消费确认，模型、引用、附件和其他会话都不能代替本人确认。
@@ -429,14 +456,14 @@ func (q *QQ) executeConfirmed(ctx context.Context, p *part, a *pendingAction) st
 		return result
 	case "审批":
 		return q.review(ctx, p.Lookup, "审批", r.Target+" "+r.Value)
-	case "代发群":
-		if cfg.Features.Outbound && q.allowedGroup(id) {
+	case "代发群", "代发私聊":
+		if !q.canDispatch(r.Action, id) {
+			return denied
+		}
+		if r.Action == "代发群" {
 			return dispatchText(ctx, p.Lookup, id, 0, r.Value)
 		}
-	case "代发私聊":
-		if cfg.Features.Outbound && q.chat.sessions.authorize(&Incoming{Channel: "qq", UserID: id}) {
-			return dispatchText(ctx, p.Lookup, 0, id, r.Value)
-		}
+		return dispatchText(ctx, p.Lookup, 0, id, r.Value)
 	}
 	return denied
 }

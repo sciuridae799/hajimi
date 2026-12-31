@@ -35,6 +35,28 @@ func (s *qqReadScope) canLookUpMeme() bool {
 	return !s.noSearch && s.msg.qq != nil && !privateSearchContent.MatchString(s.msg.Text) && s.msg.qq.cfg.Live().memeAvailable(s.msg)
 }
 
+// memescope 列表按相关度排序。同名条目可能排在后面，详情地址使用 slug 而非标题。
+func exactMemeSlug(list, query string) string {
+	for line := range strings.SplitSeq(list, "\n") {
+		rank, item, ok := strings.Cut(line, ". ")
+		if !ok || len(rank) != 2 || rank[0] != ' ' || rank[1] < '1' || rank[1] > '9' {
+			continue
+		}
+		rest, ok := strings.CutPrefix(item, query)
+		if !ok {
+			continue
+		}
+		if tail, ok := strings.CutPrefix(rest, " (slug: "); ok {
+			if slug, _, found := strings.Cut(tail, ")"); found {
+				return slug
+			}
+		} else if rest == "" || strings.HasPrefix(rest, " [") || strings.HasPrefix(rest, " (") {
+			return query
+		}
+	}
+	return ""
+}
+
 func (s *qqReadScope) lookUpMeme(action, query string) string {
 	if !s.canLookUpMeme() || s.textOnly && action == "hot" {
 		return "工具或路径未授权"
