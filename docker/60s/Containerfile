@@ -1,0 +1,15 @@
+# 构建目录放入固定版本 60s 的 src、license、package.json 和生产依赖。
+# 771e488bbe9024f9f31b1f157b6b6e15f866a7b2，pnpm install --prod --frozen-lockfile --ignore-scripts
+FROM docker.io/library/python:3.12-alpine
+RUN apk add --no-cache nodejs
+WORKDIR /app
+COPY --chown=65534:65534 node_modules ./node_modules
+COPY --chown=65534:65534 src/v3 ./src/v3
+COPY --chown=65534:65534 src/config.ts ./src/
+COPY --chown=65534:65534 package.json license feeds.mjs ./
+# 保留正常的 TTL 和并发合并，刷新失败不把已过期的榜单当成新数据。
+RUN grep -q 'if (entry) return entry.value' src/v3/lib/cache.ts && \
+    sed -i '/if (entry) return entry.value/d' src/v3/lib/cache.ts
+ENV TZ=Asia/Shanghai
+USER 65534:65534
+CMD ["node", "--network-family-autoselection-attempt-timeout=1250", "feeds.mjs"]

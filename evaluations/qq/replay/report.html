@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel='icon' href='data:,'><title>哈基米 · QQ 对话评测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#172a40;font:15px/1.6 system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:30px clamp(14px,4vw,64px)}
+header,.bar,.line,.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.nav{justify-content:space-between}h1{font-size:28px;letter-spacing:-1px;margin:4px 0}h2{font-size:18px;margin:0}small,.dim{color:#56687e;font-size:13px}
+input,button,select{border:1px solid #cbd5df;border-radius:7px;background:white;padding:9px 12px;font:inherit;color:inherit;min-width:0;max-width:100%}button{cursor:pointer}button:hover{border-color:#006a67}button:disabled{opacity:.4;cursor:default}
+.primary,.active{background:#006661;color:white;border-color:#006661}.bar{padding:12px 0}.bar input{flex:1;min-width:180px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0 6px}.metrics div,.card,article{background:white;border-radius:12px;border:1px solid #dfe5ea;padding:16px 20px}.metrics b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.metrics span{color:#556a7d}
+section{display:grid;grid-template-columns:minmax(260px,33%) minmax(0,1fr);gap:18px;align-items:start}aside{position:sticky;top:10px;max-height:85vh;overflow:auto;border-radius:10px;border:1px solid #d5dde4}
+aside button{width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e6ebf0;padding:13px 16px;display:block;overflow-wrap:anywhere}aside button.selected{background:#dcf2f1;box-shadow:inset 4px 0 #007c76}
+.card,article{margin-bottom:12px;overflow-wrap:anywhere}.line{margin:6px 0}summary{cursor:pointer;color:#34616f}pre,.answer{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:13px;background:#f4f6f8;padding:10px;max-height:340px;overflow:auto}.pill{font-size:13px;background:#e7edf4;border-radius:5px;padding:2px 7px}.ok{color:#006761;background:#dff4ea}.bad{color:#9a3922;background:#feeadf}.nav{margin:6px 0 12px}.answer{font-size:16px;margin:14px 0}details{margin:8px 0}.line input{flex:1}.minor{font-size:13px;padding:6px}
+@media(max-width:790px){.metrics{grid-template-columns:1fr 1fr;gap:8px}section{grid-template-columns:1fr}aside{position:static;max-height:240px}.metrics div{padding:10px}.metrics b{font-size:22px}main{padding-top:14px}}
+</style>
+<main>
+<header><div><small>HAJIMI　/　QQ REPLAY</small><h1>对话评测与复核</h1></div><button class="primary" id="save">导出复核记录</button></header>
+<div class="dim">按同一输入对照多次回答。基线、预查提示、预查与回复提示均为测试版本。上方数字随筛选更新，展开下表看整批结果。</div>
+<div id="stats" class="metrics"></div>
+<details id="matrix" class="card"><summary>按版本比较 · 对比各场景的重复结果</summary>
+<div class="dim">选中一行可查看全部回答。分母包含空回复，排除执行错误、未执行、未复核、前文中断及仅观察项。稳定通过要求同一输入的全部重复都通过。不同场景按各自的检查项评分。</div>
+<div style="overflow:auto"><table style="width:100%;white-space:nowrap;text-align:left"><thead><tr><th>场景</th><th>版本</th><th>通过 / 可评</th><th>稳定通过 / 可比输入</th><th>有波动</th><th>执行异常或中断</th></tr></thead><tbody id="matrixBody"></tbody></table></div></details>
+<div class="bar">
+<select id="suite" aria-label="场景"></select><select id="profile" aria-label="版本"></select>
+<select id="state" aria-label="结果"></select><select id="stability" aria-label="稳定性"><option value="">全部稳定性</option><option>有波动</option><option>重复偏离</option></select>
+<select id="rubric" aria-label="评测标签"><option value="">全部标签</option></select>
+<input id="q" placeholder="搜索原话、编号、工具名或回答" aria-label="搜索"><button id="clear">重置</button>
+</div>
+<div class="nav dim"><span id="count"></span><span>“通过”仅针对预设检查项或人工复核。部分、偏离和无回复均单列，词条命中不代表回答正确。</span></div>
+<section><aside id="list"></aside><div id="detail"></div></section>
+</main>
+<script>
+const rows=/*DATA*/;
+const $=id=>document.getElementById(id);
+const node=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+const profiles={baseline:'基线',planner:'预查提示',full:'预查与回复提示'};
+const suites={slang:'扎啤与谐音',holdout:'未参与调整的新句',banter:'群聊梗与字面对照',feeds:'榜单与追问',links:'链接与搜索',quiet:'闲聊与否定',group:'模拟群资料',dialog:'连续对话'};
+const names={owner:'群内主人',member:'群友',private:'主人私聊'};
+const ids=['suite','profile','state','stability','rubric','q'];
+for(const [key,first,labels] of [['suite','全部场景',suites],['profile','全部版本',profiles],['state','全部结果',{}]]){
+ $(key).add(new Option(first,''));
+ const values=new Set(rows.map(r=>r[key]));if(key==='state')for(const v of ['通过','部分','失败','待核'])values.add(v);
+ for(const value of values)$(key).add(new Option(labels[value]||value,value))
+}
+const labelOf=r=>r.expected.review||(['slang','holdout','banter'].includes(r.suite)?'情境铺垫':r.category);
+for(const key of new Set(rows.map(labelOf)))$('rubric').add(new Option(key,key));
+const failed=r=>['部分','失败','偏离','无回复','执行错误','未执行','前文中断'].includes(r.state);
+const question=r=>r.case+' · '+r.turn;
+const groups=new Map();
+for(const r of rows){
+ const id=r.profile+' '+question(r);
+ if(!groups.has(id))groups.set(id,[]);
+ groups.get(id).push(r);
+ r.search=[r.case,r.category,r.expected.text,r.trace.answer,r.trace.failure||'',...r.trace.calls.map(c=>c.name)].join(' ').toLowerCase()
+}
+const variability=r=>{
+ const g=groups.get(r.profile+' '+question(r));if(g.some(x=>!scoreable(x)))return '';
+ if(g.length<2)return '';
+ return g.every(failed)?'重复偏离':g.some(failed)?'有波动':''
+};
+function badge(t,style=''){return node('span',t,'pill '+style)}
+function block(title,content){
+ const d=node('details','');d.append(node('summary',title),node('pre',content));return d
+}
+let current,view;
+const scoreable=x=>['通过','部分','失败','偏离','无回复'].includes(x.state);
+function matrix(){
+ const parts=new Map();
+ for(const r of rows){
+  if(!r.expected.review&&['slang','holdout','banter'].includes(r.suite))continue;
+  const key=r.suite+' '+(r.expected.review||'')+' '+r.profile;
+  if(!parts.has(key))parts.set(key,[]);parts.get(key).push(r)
+ }
+ const body=$('matrixBody');body.replaceChildren();
+ for(const key of [...parts.keys()].sort()){
+  const set=parts.get(key),r=set[0],eligible=set.filter(scoreable),g=new Map();
+  for(const v of set){const k=question(v);if(!g.has(k))g.set(k,[]);g.get(k).push(v)}
+  const multi=[...g.values()].filter(x=>x.length>1&&x.every(scoreable));
+  const all=multi.filter(v=>v.every(x=>x.state==='通过')).length;
+  const mixed=multi.filter(v=>v.some(x=>x.state==='通过')&&!v.every(x=>x.state==='通过')).length;
+  const title=(suites[r.suite]||r.suite)+(r.expected.review?' · '+r.expected.review:'');
+  const tr=node('tr',''),cell=node('td',''),b=node('button',title,'minor');
+  b.onclick=()=>{for(const id of ids)$(id).value='';$('profile').value=r.profile;$('suite').value=r.suite;$('rubric').value=r.expected.review||'';current=null;$('matrix').open=false;refresh()};
+  cell.append(b);tr.append(cell);
+  for(const value of [profiles[r.profile]||r.profile,eligible.filter(x=>x.state==='通过').length+' / '+eligible.length,
+    all+' / '+multi.length,mixed,set.filter(x=>['前文中断','执行错误','未执行'].includes(x.state)).length])tr.append(node('td',value));
+  body.append(tr)
+ }
+}
+function refresh(){
+ if($('matrix').open)matrix();
+ const filtered=rows.filter(r=>(!$('profile').value||r.profile===$('profile').value)&&(!$('suite').value||r.suite===$('suite').value));
+ const matches=filtered.filter(r=>(!$('rubric').value||labelOf(r)===$('rubric').value)&&(!$('state').value||r.state===$('state').value)&&(!$('stability').value||variability(r)===$('stability').value)&&r.search.includes($('q').value.toLowerCase().trim()));
+ const keys=new Set(matches.map(question));view=new Map();
+ for(const r of filtered)if(keys.has(question(r))){
+  const k=question(r);if(!view.has(k))view.set(k,[]);view.get(k).push(r)
+ }
+ const tiles=[['匹配回答',matches.length],['通过',matches.filter(x=>x.state==='通过').length],['需关注或未完成',matches.filter(failed).length],['待核或仅观察',matches.filter(x=>['待核','观察'].includes(x.state)).length]];
+ $('stats').replaceChildren(...tiles.map(([label,n])=>{const div=node('div','');div.append(node('span',label),node('b',n));return div}));
+ $('count').textContent=keys.size+' 个输入 · 展开后保留同题其他轮次';
+ const buttons=[];
+ for(const [k,g] of view){
+  const b=node('button','');b.dataset.key=k;b.onclick=()=>select(k);
+  const label=node('div',k+'　'+g[0].category,'dim');b.append(label,node('div',g[0].expected.text));
+  const bad=g.filter(failed).length;b.append(node('small',g.length+' 次记录　'+(bad?bad+' 次需关注':'')));buttons.push(b)
+ }
+ $('list').replaceChildren(...buttons);select(view.has(current)?current:view.keys().next().value)
+}
+function select(k){
+ current=k;const panel=$('detail');panel.replaceChildren();
+ for(const b of $('list').children)b.classList.toggle('selected',b.dataset.key===k);
+ if(!k){panel.textContent='没有匹配的输入';return}
+ const group=view.get(k),first=group[0],head=node('div','','card');
+ head.append(node('small',k+'　'+names[first.expected.as]),node('h2',first.expected.text));
+ head.append(block('检查项与前文',JSON.stringify({检查:first.expected,前文:first.context},null,2)));panel.append(head);
+ for(const r of group){
+  const t=r.trace,art=node('article',''),line=node('div','','line');
+  line.append(node('strong',profiles[r.profile]||r.profile),badge(r.run),badge('第 '+r.repeat+' 次'),badge(r.state,failed(r)?'bad':r.state==='通过'?'ok':''));
+  if(variability(r))line.append(badge(variability(r),'bad'));
+  line.append(node('small',(t.ms||0)+' ms　图片 '+(t.img||0)));
+  art.append(line,node('div',t.answer.replaceAll('[[split]]','\n')||'（没有文本回复）','answer'));
+  const checks=node('div','','line');
+  for(const [key,ok] of Object.entries(r.checks))checks.append(badge(key+(ok?' ✓':' ×'),ok?'ok':'bad'));
+  art.append(checks,node('div','预查 '+(t.plan||'—')+'　'+(t.query||'')+'　调用 '+(t.calls.map(c=>c.name).join(' → ')||'—'),'dim'));
+  if(t.sense)art.append(node('div','语义判断　'+t.sense));
+  if(t.materials.length)art.append(block('预查或分享资料',t.materials.map(v=>v.join('　')).join('\n')));
+  if(t.calls.length)art.append(block('调用参数与返回节选',t.calls.map(c=>c.name+' '+JSON.stringify(c.args)+'  '+(c.status||'')+'\n'+(c.output||'')).join('\n\n')));
+  if(['执行错误','前文中断','未执行'].includes(r.state))art.append(node('div',t.failure||'本条未获得可用于评价的完整对话。','dim'));
+  const prev=rows.filter(x=>x.run===r.run&&x.case===r.case&&x.repeat===r.repeat&&x.turn<r.turn);
+  if(prev.length)art.append(block('本轮之前的实际对话',prev.map(x=>names[x.expected.as]+'　'+x.expected.text+'\n哈基米　'+x.trace.answer).join('\n\n')));
+  const review=node('div','','line'),memo=node('input','', 'minor');memo.placeholder='复核理由（导出后保存）';memo.value=r.note;memo.oninput=()=>r.note=memo.value;
+  for(const value of ['通过','部分','失败','待核']){
+   const b=node('button',value,'minor'+(r.review===value?' active':''));b.onclick=()=>{r.review=value;r.state=value;refresh()};review.append(b)
+  }
+  review.append(memo);if(!['执行错误','未执行','无回复','前文中断'].includes(r.state))art.append(review);panel.append(art)
+ }
+}
+$('save').onclick=()=>{
+ const review={};for(const r of rows)if(r.review||r.note)review[r.uid]={profile:r.profile,question:r.expected.text,context:r.context,answer:r.trace.answer,verdict:r.review||'待核',note:r.note};
+ const link=node('a','');link.href=URL.createObjectURL(new Blob([JSON.stringify(review,null,2)],{type:'application/json'}));link.download='review.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+};
+$('matrix').ontoggle=()=>{if($('matrix').open)matrix()};
+for(const id of ids)$(id).oninput=refresh;
+$('clear').onclick=()=>{for(const id of ids)$(id).value='';current=null;refresh()};refresh()
+</script>
+</html>

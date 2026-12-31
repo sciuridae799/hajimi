@@ -77,7 +77,8 @@ func (r SessionResult) SessionList() string {
 }
 
 type exchange struct {
-	Sender   int64 `json:"sender,omitempty"`
+	checks   turnChecks // 仅在当前进程中使用
+	Sender   int64      `json:"sender,omitempty"`
 	Question string
 	Answer   string
 }
@@ -314,14 +315,22 @@ func (m *SessionManager) apply(key string, cmd Command, msg Incoming) (SessionRe
 }
 
 func (m *SessionManager) recent(id uint64, limit int) ([]message, sessionMeta) {
+	return m.recentFor(id, limit, 0)
+}
+
+func (m *SessionManager) recentFor(id uint64, limit int, viewer int64) ([]message, sessionMeta) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	h := m.state.History[id]
 	var out []message
-	for _, turn := range h[max(0, len(h)-limit/2):] {
+	h = h[max(0, len(h)-limit/2):]
+	for i, turn := range h {
 		question := turn.Question
 		if turn.Sender > 0 {
 			question = fmt.Sprintf("群友%d：%s", turn.Sender, question)
+		}
+		if viewer > 0 && len(h)-i <= 6 {
+			question += turn.checks.note(turn.Sender == 0 || turn.Sender == viewer)
 		}
 		out = append(out, message{"user", question}, message{"assistant", turn.Answer})
 	}
@@ -476,6 +485,12 @@ func (m *SessionManager) commit(key string, cmd Command, backgroundID *uint64, r
 		}
 		rows = slices.Clone(rows[trim:])
 		item := exchange{Question: cmd.Argument, Answer: reply}
+		if t != nil {
+			item.checks = t.checks
+		}
+		if len(rows) >= 6 {
+			rows[len(rows)-6].checks = turnChecks{}
+		}
 		if t != nil && t.msg.IsGroup {
 			item.Sender = t.msg.UserID
 		}

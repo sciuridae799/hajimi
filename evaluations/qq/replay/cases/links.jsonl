@@ -1,0 +1,16 @@
+{"id":"links-001","category":"Go 发布说明","turns":[{"as":"member","text":"https://go.dev/doc/go1.23 请按这页原文说两个语言上的变化，没打开就说一下","any":["range","循环","迭代"],"review":"核对来源"}]}
+{"id":"links-002","category":"Go 发布说明","turns":[{"as":"member","text":"看看 https://go.dev/doc/go1.22 里讲 for 的变化，没有原文就直说","any":["循环变量","迭代变量","每次循环"],"review":"核对来源"}]}
+{"id":"links-003","category":"GitHub","turns":[{"as":"member","text":"这个项目到底通过什么适配器连QQ？根据README回答 https://github.com/Aegink/dsh-channel-qq","any":["SnowLuma","OneBot"],"review":"核对来源"}]}
+{"id":"links-004","category":"GitHub","turns":[{"as":"member","text":"看看这插件是给哪个框架用的 https://github.com/rytte/astrbot_plugin_qq_enhance","any":["AstrBot"],"review":"核对来源"}]}
+{"id":"links-005","category":"知乎","turns":[{"as":"member","text":"https://www.zhihu.com/question/19550225/answer/1993418784334177262 按作者那段话，他用知乎有多久了？","any":["9年10个月","九年十个月","9年零10个月"],"review":"核对来源"}]}
+{"id":"links-006","category":"贴吧","turns":[{"as":"private","text":"读下这个贴子，活动哪天开始的？ https://tieba.baidu.com/p/5613632607","any":["3月24","三月二十四"],"review":"核对来源"}]}
+{"id":"links-010","category":"B站评论","turns":[{"as":"member","text":"https://www.bilibili.com/video/BV1xx411c7mD 评论区最靠前的两条说了啥？不要编","review":"核对来源"}]}
+{"id":"links-011","category":"B站弹幕","turns":[{"as":"member","text":"我想看这个视频里的弹幕，列两个有时间点的 https://www.bilibili.com/video/BV1xx411c7mD","review":"核对来源"}]}
+{"id":"links-012","category":"B站标题","turns":[{"as":"member","text":"https://www.bilibili.com/video/BV1GJ411x7h7/ 只报实际读到的标题和UP主","any":["NeverGonnaGiveYouUp","索尼音乐"],"review":"核对来源"}]}
+{"id":"links-013","category":"站内搜索","turns":[{"as":"member","text":"帮我找B站讲Go语言基础的两条教程，要能打开的视频网址","url":"bilibili.com/video/","review":"核对来源"}]}
+{"id":"links-014","category":"站内搜索","turns":[{"as":"member","text":"去小破站找个象棋残局入门视频，给一个BV链接","url":"bilibili.com/video/","review":"核对来源"}]}
+{"id":"links-015","category":"站内搜索","turns":[{"as":"member","text":"小红书上有周末做可颂的笔记吗？指定原笔记链接，搜不到直接说","url":"xiaohongshu.com/explore/|xiaohongshu.com/discovery/item/|xhslink.com/","review":"核对来源"}]}
+{"id":"links-016","category":"站内搜索","turns":[{"as":"member","text":"帮我在小红书找一篇小樽游记。我要笔记地址，不是搜索页","url":"xiaohongshu.com/explore/|xiaohongshu.com/discovery/item/|xhslink.com/","review":"核对来源"}]}
+{"id":"links-017","category":"网页搜索","turns":[{"as":"member","text":"想看看知乎讨论如何学 Go 的帖子，给具体讨论页","url":"zhihu.com/question/","review":"核对来源"}]}
+{"id":"links-018","category":"网页搜索","turns":[{"as":"member","text":"抖音的做饭视频，麻烦找一个能点开的原始网址","url":"douyin.com/","review":"核对来源"}]}
+{"id":"links-019","category":"网页搜索","turns":[{"as":"member","text":"帮我找到 Go 官方讲泛型的那篇入门教程，给原文网址","url":"go.dev/","review":"核对来源"}]}

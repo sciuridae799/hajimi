@@ -30,6 +30,8 @@ make qq-init
 
 启用工具并使用 DeepSeek 时，普通 QQ 文字对话默认先由模型判断是否需要检索。自动查询优先使用梗 Wiki 和公开文字网页。问候等无需外部信息的消息可跳过检索，也可以明确说“不要联网”。查询会将公开关键词发给相应服务，可能增加响应时间和费用。
 
+热搜、每日简报和口碑榜需要另行运行 [60s 热点服务](docker/60s/)。服务在本机 `127.0.0.1:14399` 可用后，为机器人进程设置 `HAJIMI_FEEDS=1` 并重启。可以先问“知乎热榜前三是什么”，再问“第二条的链接呢”。
+
 运行 `python3 scripts/daily_topics.py` 可更新近三个月的梗吧月榜和当年年榜，每榜 30 条，重复词条合并。另从中新网和 IT 之家选取 10 条新闻标题。未安装采集任务也能聊天。
 
 在 macOS 上用 `python3 scripts/daily_topics.py --install` 注册每天 08:30 的更新任务。若机器人在服务器上，可加 `--sync-to SSH别名`，将公开资料同步到服务器的 `~/mon3tr/data/daily-topics.json`。需要已配置免交互 SSH 登录。
@@ -49,6 +51,7 @@ make qq-init
 | 查看记忆范围与隔离规则 | [长期记忆](docs/memory-notes.md) |
 | 处理链接、语音、文件和图片 | [平台与附件](docs/media-notes.md) |
 | 阅读实现说明、运行本地模拟测试 | [开发与联调](docs/development.md) |
+| 回放模拟群聊、比较工具选择与接梗效果 | [QQ 对话评测](evaluations/qq/replay/README.md) |
 | 查看 Linux 用户服务和升级脚本 | [服务脚本](scripts/server/) |
 
 [MIT 许可证](LICENSE)

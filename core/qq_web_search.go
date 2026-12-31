@@ -12,6 +12,9 @@ import (
 // 公开话题可改写检索词，涉及敏感信息时不提供联网工具。
 var privateSearchContent = regexp.MustCompile(`(?i)https?://|www\.|@|[0-9](?:[ _-]*[0-9]){4}|(?:api|access|secret)[ _-]?key|password|passwd|token|cookie|bearer|sk-|验证码|校验码|密码|密钥|私钥|口令|令牌|账号|帐号|账户|身份证|银行卡|护照|车牌|手机号|电话|邮箱|住址|我住|我家|我叫|真名|姓名|病历|病史|确诊|薪水|工资|隐私|保密|秘密|私密|私人资料|群文件|私聊|聊天记录|别外传|(?:不要|别|不用)(?:联网|搜索|上网|外传)|(?:QQ|微信|群)号`)
 var searchTerm = regexp.MustCompile(`^[\p{Han}A-Za-z0-9][\p{Han}A-Za-z0-9 +_#-]{0,19}$`)
+
+// 点号只用于公开查询中的数字版本词，避免把网址当成检索词。
+var versionTerm = regexp.MustCompile(`^[vV]?[0-9]{1,3}\.[0-9]{1,3}(?:版|版本)?$`)
 var conversationalTerm = regexp.MustCompile(`^(?:帮我|请你|给我|查一下|我想|我和|我要|我的|你觉得|你知道|你会|能不能)|(?:怎么样|怎么说|怎么办|吗|呢)$`)
 
 func publicSearchTerm(m Incoming, term string) bool {
@@ -81,7 +84,7 @@ func (s *qqReadScope) publicTopic(query string) bool {
 	}
 	current, background := strings.ToLower(s.msg.Text), strings.ToLower(s.msg.contextText)
 	for _, word := range words {
-		if !searchTerm.MatchString(word) || privateSearchTerm(s.msg, word) {
+		if (!searchTerm.MatchString(word) && !versionTerm.MatchString(word)) || privateSearchTerm(s.msg, word) {
 			return false
 		}
 		word = strings.ToLower(word)
@@ -180,10 +183,13 @@ func (s *qqReadScope) canResearch() bool {
 
 func siteKeywords(m Incoming, query string) bool {
 	words := strings.Fields(query)
-	if len(words) == 0 || len(words) > 3 || !searchTerm.MatchString(query) || privateSearchTerm(m, query) {
+	if len(words) == 0 || len(words) > 3 || utf8.RuneCountInString(query) > 20 || strings.ContainsAny(query, "\r\n\t") || privateSearchTerm(m, query) {
 		return false
 	}
 	for _, word := range words {
+		if versionTerm.MatchString(word) && strings.Contains(m.Text, word) && !privateSearchContent.MatchString(m.Text) && !privateSearchTerm(m, word) {
+			continue
+		}
 		if !publicSearchTerm(m, word) {
 			return false
 		}

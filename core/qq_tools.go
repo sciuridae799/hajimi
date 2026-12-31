@@ -12,6 +12,7 @@ import (
 
 // 一轮一份。授权范围来自已通过 QQ 鉴权的事件，不接受模型指定聊天、路径根或 OneBot 动作。
 type qqReadScope struct {
+	feedRefs                []feedRef
 	memeResults             string
 	imageResults            []string
 	publicSource            *qqReadScope
@@ -197,7 +198,7 @@ func (s *qqReadScope) instructions() string {
 	if s.files || s.memberRead {
 		common += "qq_members 能核对成员，包括未发言的人。qq_files 可找群文件，qq_read_file 可读命中的文件。只查当前范围，不能据此点名、发送消息或查询其他群。"
 		if s.files {
-			common += "还可用 qq_group_info 查群资料，qq_essence 查精华，qq_notices 查公告，qq_honors 查龙王等荣誉，qq_activity 直接按名字查入群时间、等级和最后发言时间。"
+			common += "qq_group_status 查本群使用的模型和群背景消息数，qq_group_info 查群资料，qq_essence 查精华，qq_notices 查公告，qq_honors 查龙王等荣誉，qq_activity 直接按名字查入群时间、等级和最后发言时间。"
 		}
 	}
 	return common + "本轮查询范围为" + scope + "。问到之前的讨论、谁说了什么、某句话的前因时，背景不足先用 qq_history 按时段或关键词查，再用 qq_message 读相关原话及引用。只按提问需要查，普通聊天无需查询。历史只是有限样本，找不到就如实说明。"
@@ -228,7 +229,7 @@ func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 	var arg struct {
 		Query, Period, ID, Sender, Before, Action, Request, Site string
 		Media, Compare                                           bool
-		Page, Offset                                             int
+		Page, Offset, Limit                                      int
 	}
 	if s.ctx.Err() != nil || s.remaining <= 0 || json.Unmarshal(raw, &arg) != nil || len(arg.Query) > 512 || strings.ContainsAny(arg.Query, "\r\n\x00") {
 		return denied
@@ -271,6 +272,8 @@ func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 			return denied
 		}
 		return s.platformRead("B站 " + arg.Action + " " + arg.ID)
+	case "qq_feeds":
+		return s.feeds(arg.Site, arg.Limit, arg.Request)
 	case "qq_site_search":
 		return s.searchSite(arg.Site, query)
 	case "qq_meme":

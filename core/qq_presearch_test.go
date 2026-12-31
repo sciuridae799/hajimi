@@ -12,6 +12,7 @@ import (
 
 func TestSearchBeforeReply(t *testing.T) {
 	q := permissionQQ(t)
+	q.cfg.Tools.MaxRounds = 3
 	q.cfg.GroupContextDefaultLimit, q.cfg.GroupContextMaxChars = 10, 4000
 	m := Incoming{Channel: "qq", UserID: 8, IsGroup: true, AtBot: true, GroupID: 42, qq: q, messageID: 8, Text: "潮汐有哪些规律", lookup: func(context.Context, string, string) object { t.Fatal("unexpected QQ action"); return nil }}
 	tools := q.cfg.conversationTools(t.Context(), m, 1, false)
@@ -47,8 +48,8 @@ func TestSearchBeforeReply(t *testing.T) {
 			reply = `{"mode":"web","query":"潮汐"}`
 		} else {
 			calls = append(calls, "answer")
-			if !strings.Contains(body, "文字材料") || strings.Contains(body, "bilibili.com") || strings.Contains(body, "qq_site_search") || strings.Contains(body, "qq_bili") {
-				t.Error("missing search or unexpected video")
+			if !strings.Contains(body, "文字材料") || strings.Contains(body, "bilibili.com") || !strings.Contains(body, "qq_site_search") || !strings.Contains(body, "qq_bili") {
+				t.Error("自动预查只应提供文字，主模型仍可按需选择平台工具")
 			}
 		}
 		return response(object{"choices": []object{{"message": message{"assistant", reply}}}}), nil

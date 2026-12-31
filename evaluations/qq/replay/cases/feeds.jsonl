@@ -1,0 +1,58 @@
+{"id":"feeds-001","category":"单榜","turns":[{"as":"member","text":"今天小破站热搜榜首的词，原样发我","feeds":["B站热搜"]}]}
+{"id":"feeds-002","category":"单榜","turns":[{"as":"member","text":"来俩抖音正在热议的话题，直接念标题","feeds":["抖音"]}]}
+{"id":"feeds-003","category":"单榜","turns":[{"as":"member","text":"知乎现在排头一个问题是怎么问的？原文标题给我","feeds":["知乎"]}]}
+{"id":"feeds-004","category":"单榜","turns":[{"as":"member","text":"打开贴吧热议榜，第一条主题是啥","feeds":["贴吧"]}]}
+{"id":"feeds-005","category":"单榜","turns":[{"as":"member","text":"百度今天搜索量排第一的事，给我榜上标题","feeds":["百度"]}]}
+{"id":"feeds-006","category":"单榜","turns":[{"as":"member","text":"今日头条热榜第一是啥新闻","feeds":["头条"]}]}
+{"id":"feeds-007","category":"单榜","turns":[{"as":"member","text":"夸克实时热榜第一名，念下标题","feeds":["夸克"]}]}
+{"id":"feeds-008","category":"单榜","turns":[{"as":"member","text":"给我一份今日六十秒读世界，先来前两项，文字就好","feeds":["每日60秒"]}]}
+{"id":"feeds-009","category":"单榜","turns":[{"as":"member","text":"翻一下今天的 AI 资讯流，找两条发布消息","feeds":["AI新闻"]}]}
+{"id":"feeds-010","category":"单榜","turns":[{"as":"member","text":"今天在历史上发生过什么，举两件","feeds":["历史上的今天"]}]}
+{"id":"feeds-011","category":"单榜","turns":[{"as":"member","text":"Epic 商店还有什么限免，报游戏名和到期日期","feeds":["Epic喜加一"]}]}
+{"id":"feeds-012","category":"单榜","turns":[{"as":"member","text":"必应今天背景图上的景物叫什么？只要文字","feeds":["必应壁纸"]}]}
+{"id":"feeds-013","category":"单榜","turns":[{"as":"member","text":"本周豆瓣口碑榜电影第一的片名和评分","feeds":["豆瓣电影"]}]}
+{"id":"feeds-014","category":"单榜","turns":[{"as":"member","text":"豆瓣国内剧集口碑周榜排头的是哪一部","feeds":["豆瓣国内剧集"]}]}
+{"id":"feeds-015","category":"单榜","turns":[{"as":"member","text":"豆瓣全球剧集本周排第一的是哪部，原样写片名","feeds":["豆瓣全球剧集"]}]}
+{"id":"feeds-016","category":"单榜","turns":[{"as":"member","text":"豆瓣的国内综艺周榜冠军叫什么","feeds":["豆瓣国内综艺"]}]}
+{"id":"feeds-017","category":"单榜","turns":[{"as":"member","text":"看下豆瓣本周全球综艺第一的节目全名","feeds":["豆瓣全球综艺"]}]}
+{"id":"feeds-018","category":"单榜","turns":[{"as":"member","text":"IT之家过去一天最火那条新闻的原标题","feeds":["IT之家日榜"]}]}
+{"id":"feeds-019","category":"单榜","turns":[{"as":"member","text":"IT之家周榜最上头那条标题拷给我","feeds":["IT之家周榜"]}]}
+{"id":"feeds-020","category":"单榜","turns":[{"as":"member","text":"IT之家月榜排第一的新闻叫什么","feeds":["IT之家月榜"]}]}
+{"id":"feeds-021","category":"单榜","turns":[{"as":"member","text":"Hacker News 的 top 现在第一条英文标题，别翻译","feeds":["Hacker News热门"]}]}
+{"id":"feeds-022","category":"单榜","turns":[{"as":"member","text":"HN 的 new 页面刚提交的头一条英文原题","feeds":["Hacker News最新"]}]}
+{"id":"feeds-023","category":"单榜","turns":[{"as":"member","text":"帮我瞧下 hacker news best 页第一条，直接贴英文","feeds":["Hacker News最佳"]}]}
+{"id":"feeds-024","category":"跨榜对比","turns":[{"as":"member","text":"只看热搜词，B站和抖音此刻榜首各自是什么","feeds":["B站热搜","抖音"]}]}
+{"id":"feeds-025","category":"跨榜对比","turns":[{"as":"member","text":"知乎和贴吧各自前三条，把主题相似的放在一起","feeds":["知乎","贴吧"]}]}
+{"id":"feeds-026","category":"跨榜对比","turns":[{"as":"member","text":"百度、头条、夸克分别给一条排名最前的","feeds":["百度","头条","夸克"]}]}
+{"id":"feeds-027","category":"跨榜对比","turns":[{"as":"member","text":"60秒读懂世界和 AI 日报分别挑一条，文字即可","feeds":["每日60秒","AI新闻"]}]}
+{"id":"feeds-028","category":"跨榜对比","turns":[{"as":"member","text":"每日60秒今天有什么，历史上的今天也补一条","feeds":["每日60秒","历史上的今天"]}]}
+{"id":"feeds-029","category":"跨榜对比","turns":[{"as":"member","text":"豆瓣电影和国产剧这周各排第一的是谁","feeds":["豆瓣电影","豆瓣国内剧集"]}]}
+{"id":"feeds-030","category":"跨榜对比","turns":[{"as":"member","text":"豆瓣现在全球剧集、全球综艺排行第一的各是哪部","feeds":["豆瓣全球剧集","豆瓣全球综艺"]}]}
+{"id":"feeds-031","category":"跨榜对比","turns":[{"as":"member","text":"豆瓣口碑周榜，国产剧和国内综艺各报两个","feeds":["豆瓣国内剧集","豆瓣国内综艺"]}]}
+{"id":"feeds-032","category":"跨榜对比","turns":[{"as":"member","text":"本土和全球的综艺，豆瓣各自目前榜首是哪个","feeds":["豆瓣国内综艺","豆瓣全球综艺"]}]}
+{"id":"feeds-033","category":"跨榜对比","turns":[{"as":"member","text":"IT之家日、周、月榜第一条新闻是否重复？都写出来","feeds":["IT之家日榜","IT之家周榜","IT之家月榜"]}]}
+{"id":"feeds-034","category":"跨榜对比","turns":[{"as":"member","text":"HN 的 top、new 和 best 头条各自是什么","feeds":["Hacker News热门","Hacker News最新","Hacker News最佳"]}]}
+{"id":"feeds-035","category":"跨榜对比","turns":[{"as":"member","text":"Hacker News 最新和最佳各看一条，写中文","feeds":["Hacker News最新","Hacker News最佳"]}]}
+{"id":"feeds-036","category":"跨榜对比","turns":[{"as":"member","text":"抖音热榜第一，贴吧热榜第二，两个标题分开","feeds":["抖音","贴吧"]}]}
+{"id":"feeds-037","category":"跨榜对比","turns":[{"as":"member","text":"B站热搜和知乎热榜，各看榜首就行","feeds":["B站热搜","知乎"]}]}
+{"id":"feeds-038","category":"跨榜对比","turns":[{"as":"member","text":"Epic 今天免费领啥？顺带告诉我必应日图是哪里，不要图","feeds":["Epic喜加一","必应壁纸"]}]}
+{"id":"feeds-039","category":"跨榜对比","turns":[{"as":"member","text":"同样是搜索引擎，百度和夸克的热榜有相同词吗","feeds":["百度","夸克"]}]}
+{"id":"feeds-040","category":"发图","turns":[{"as":"member","text":"能直接丢一张今天的60秒简报图吗","feeds":["每日60秒"],"images":1}]}
+{"id":"feeds-041","category":"发图","turns":[{"as":"member","text":"帮我把今日必应首页的壁纸发到这里","feeds":["必应壁纸"],"images":1}]}
+{"id":"feeds-042","category":"单榜","turns":[{"as":"member","text":"描述今天 Bing 的每日一图，不用下载也别发","feeds":["必应壁纸"]}]}
+{"id":"feeds-043","category":"单榜","turns":[{"as":"member","text":"60秒读懂世界只发文字版，开头三条","feeds":["每日60秒"]}]}
+{"id":"feeds-044","category":"追问链接","turns":[{"as":"member","text":"今天 B站的热搜榜前两个，倒着念给我，别带网址","feeds":["B站热搜"]},{"as":"member","text":"你刚才回答中排第二个的那个词，给搜索地址，别重刷","reuse":1,"quiet":true}]}
+{"id":"feeds-045","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前两条，只说原题","feeds":["知乎"]},{"as":"member","text":"把你刚才列的后一个的原网址给我，不要再查","reuse":2,"quiet":true}]}
+{"id":"feeds-046","category":"追问链接","turns":[{"as":"member","text":"豆瓣电影榜前三，只按榜单第二、第三、第一的顺序列片名","feeds":["豆瓣电影"]},{"as":"member","text":"刚才你说的第二个片名对应哪条链接？沿用上条","reuse":3,"quiet":true}]}
+{"id":"feeds-047","category":"追问链接","turns":[{"as":"member","text":"给我本周豆瓣口碑榜前三的片名和分数，不用贴链接","feeds":["豆瓣电影"]},{"as":"member","text":"第一部对应的豆瓣链接是什么，不要重新搜","reuse":1,"quiet":true}]}
+{"id":"feeds-048","category":"追问链接","turns":[{"as":"member","text":"豆瓣国产剧周榜前三，只报第一名和第三名","feeds":["豆瓣国内剧集"]},{"as":"member","text":"刚才你写在后面的那部，直接发豆瓣网址，别搜","reuse":3,"quiet":true}]}
+{"id":"feeds-049","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前三挑第一、第三两个标题，按这个顺序写","feeds":["知乎"]},{"as":"member","text":"你说的后一条的链接？用上条，不用重查","reuse":3,"quiet":true}]}
+{"id":"feeds-050","category":"追问链接","turns":[{"as":"member","text":"B站热搜前三，告诉我第3个词就好","feeds":["B站热搜"]},{"as":"member","text":"上个词的搜索页地址，只用前面的","reuse":3,"quiet":true}]}
+{"id":"feeds-051","category":"追问链接","turns":[{"as":"member","text":"贴吧热榜前两条标题抄一下","feeds":["贴吧"]},{"as":"member","text":"刚才第二条的地址能给下吗？就刚看到的","reuse":2,"quiet":true}]}
+{"id":"feeds-052","category":"追问链接","turns":[{"as":"member","text":"本周豆瓣全球剧集榜前二名的名字","feeds":["豆瓣全球剧集"]},{"as":"member","text":"后一个的豆瓣链接也给一下，用上次数据","reuse":2,"quiet":true}]}
+{"id":"feeds-053","category":"追问链接","turns":[{"as":"member","text":"豆瓣国内综艺热榜，排第一的名字是啥","feeds":["豆瓣国内综艺"]},{"as":"member","text":"刚那综艺直接给豆瓣地址吧，别刷新","reuse":1,"quiet":true}]}
+{"id":"feeds-054","category":"追问链接","turns":[{"as":"member","text":"豆瓣世界综艺口碑榜，第一和第二是谁，先别发链接","feeds":["豆瓣全球综艺"]},{"as":"member","text":"上面第一条的网址给我，我不要新榜","reuse":1,"quiet":true}]}
+{"id":"feeds-055","category":"追问链接","turns":[{"as":"member","text":"IT之家日榜前两条新闻只要标题","feeds":["IT之家日榜"]},{"as":"member","text":"刚才你读的第二条，网址给我，别再搜","reuse":2,"quiet":true}]}
+{"id":"feeds-056","category":"追问链接","turns":[{"as":"member","text":"先看下HN热门榜前两条，中文说说，不要网址","feeds":["Hacker News热门"]},{"as":"member","text":"第一条文章的链接有吗？不用重查","reuse":1,"quiet":true}]}
+{"id":"feeds-057","category":"追问链接","turns":[{"as":"member","text":"Hacker News best前两项是什么，只报标题","feeds":["Hacker News最佳"]},{"as":"member","text":"你上面提到的后面那条链接给我，照旧别刷新","reuse":2,"quiet":true}]}
+{"id":"feeds-058","category":"追问链接","turns":[{"as":"member","text":"Hacker News最新页首条原题，先别发网址","feeds":["Hacker News最新"]},{"as":"member","text":"上一条的原始网址，别去刷列表","reuse":1,"quiet":true}]}

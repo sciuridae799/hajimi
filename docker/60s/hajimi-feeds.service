@@ -1,0 +1,11 @@
+[Unit]
+Description=Hajimi public feeds
+
+[Service]
+ExecStart=/usr/bin/podman run --rm --name hajimi-feeds --read-only --cap-drop=all --security-opt=no-new-privileges --pids-limit=96 --memory=384m --cpus=1 -p 127.0.0.1:14399:4399 localhost/hajimi-feeds:771e488
+ExecStop=/usr/bin/podman stop -t 5 hajimi-feeds
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

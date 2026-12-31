@@ -21,6 +21,11 @@ func (q *QQ) help(msg Incoming, topic string) string {
 	if msg.IsGroup {
 		hint = "\n\n群里先从成员列表 @ 我，再发命令或「菜单」。"
 	}
+	if topic == "平台" || topic == "联网" {
+		if feeds := cfg.feedHelp(); feeds != "" {
+			header += feeds + "\n"
+		}
+	}
 	switch topic {
 	case "平台":
 		if cfg.Features.ExternalImages && cfg.Features.ImageAPI != "" && cfg.Features.ImageModel != "" && cfg.drawingAllowed(msg) {
@@ -194,7 +199,7 @@ func (q *QQ) help(msg Incoming, topic string) string {
 		return text + hint
 	case "联网":
 		if cfg.Tools.Enabled && cfg.ModelBackend == "deepseek_api" {
-			header += "普通聊天中也可以按需查公开网页摘要。只提取本轮关键词，可以说「不要联网」。\n"
+			header += "公开搜索和查榜不用提供链接，想读指定帖子或网页时发链接。普通聊天也能查网页摘要。只提取本轮关键词，可以说「不要联网」。\n"
 		}
 		return header + `🌐 查公开资料
 /a 搜索 Go 教程

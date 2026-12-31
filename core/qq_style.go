@@ -515,7 +515,7 @@ func (cfg *Config) channelCapabilities(m Incoming, functions bool) string {
 			readers = append(readers, r[1])
 		}
 	}
-	description := "QQ 入口可以接收原视频并抽帧、图片、语音和文件，由程序预处理后给你。不要因为本轮尚未上传或工具列表里没有这些入口就说不支持。"
+	description := "QQ 入口可以接收原视频并抽帧、图片、语音和文件，由程序预处理后给你。不要因为本轮尚未上传或工具列表里没有这些入口就说不支持。" + cfg.feedHelp()
 	if len(readers) > 0 {
 		description += "已安装" + strings.Join(readers, "、") + "公开分享读取器，可以发链接试读。登录、验证和网络限制可能阻止读取。未取得内容前不推测详情。"
 	}
@@ -523,7 +523,7 @@ func (cfg *Config) channelCapabilities(m Incoming, functions bool) string {
 		description += "在群里请对方 @ 你提问。"
 		if cfg.Tools.Enabled && m.qq != nil && m.qq.groupDirectoryOwner(m) {
 			if functions && m.lookup != nil {
-				description += "当前提问人是管理员，可直接查询本群真实成员、群资料、精华、群文件和文档预览。问名单、人数和文件时查对应工具，不凭活跃发言人猜。"
+				description += "当前提问人是管理员。用 qq_group_status 可核实当前模型和保留的群消息数。可直接查询本群真实成员、群资料、精华、群文件和文档预览。问名单、人数和文件时查对应工具，不凭活跃发言人猜。"
 			} else {
 				description += "本轮未接入群查询工具，管理员可直接发 /a QQ 成员 或 /a QQ 文件 查询，不凭发言记录猜。"
 			}
