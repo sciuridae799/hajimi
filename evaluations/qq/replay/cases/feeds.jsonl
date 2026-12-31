@@ -41,18 +41,18 @@
 {"id":"feeds-041","category":"发图","turns":[{"as":"member","text":"帮我把今日必应首页的壁纸发到这里","feeds":["必应壁纸"],"images":1}]}
 {"id":"feeds-042","category":"单榜","turns":[{"as":"member","text":"描述今天 Bing 的每日一图，不用下载也别发","feeds":["必应壁纸"]}]}
 {"id":"feeds-043","category":"单榜","turns":[{"as":"member","text":"60秒读懂世界只发文字版，开头三条","feeds":["每日60秒"]}]}
-{"id":"feeds-044","category":"追问链接","turns":[{"as":"member","text":"今天 B站的热搜榜前两个，倒着念给我，别带网址","feeds":["B站热搜"]},{"as":"member","text":"你刚才回答中排第二个的那个词，给搜索地址，别重刷","reuse":1,"quiet":true}]}
-{"id":"feeds-045","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前两条，只说原题","feeds":["知乎"]},{"as":"member","text":"把你刚才列的后一个的原网址给我，不要再查","reuse":2,"quiet":true}]}
-{"id":"feeds-046","category":"追问链接","turns":[{"as":"member","text":"豆瓣电影榜前三，只按榜单第二、第三、第一的顺序列片名","feeds":["豆瓣电影"]},{"as":"member","text":"刚才你说的第二个片名对应哪条链接？沿用上条","reuse":3,"quiet":true}]}
+{"id":"feeds-044","category":"追问链接","turns":[{"as":"member","text":"今天 B站的热搜榜前两个，倒着念给我，别带网址","feeds":["B站热搜"]},{"as":"member","text":"你刚才回答中排第二个的那个词，给搜索地址，别重刷","reuse":1,"shown":2,"quiet":true}]}
+{"id":"feeds-045","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前两条，只说原题","feeds":["知乎"]},{"as":"member","text":"把你刚才列的后一个的原网址给我，不要再查","reuse":2,"shown":2,"quiet":true}]}
+{"id":"feeds-046","category":"追问链接","turns":[{"as":"member","text":"豆瓣电影榜前三，只按榜单第二、第三、第一的顺序列片名","feeds":["豆瓣电影"]},{"as":"member","text":"刚才你说的第二个片名对应哪条链接？沿用上条","reuse":3,"shown":2,"quiet":true}]}
 {"id":"feeds-047","category":"追问链接","turns":[{"as":"member","text":"给我本周豆瓣口碑榜前三的片名和分数，不用贴链接","feeds":["豆瓣电影"]},{"as":"member","text":"第一部对应的豆瓣链接是什么，不要重新搜","reuse":1,"quiet":true}]}
-{"id":"feeds-048","category":"追问链接","turns":[{"as":"member","text":"豆瓣国产剧周榜前三，只报第一名和第三名","feeds":["豆瓣国内剧集"]},{"as":"member","text":"刚才你写在后面的那部，直接发豆瓣网址，别搜","reuse":3,"quiet":true}]}
-{"id":"feeds-049","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前三挑第一、第三两个标题，按这个顺序写","feeds":["知乎"]},{"as":"member","text":"你说的后一条的链接？用上条，不用重查","reuse":3,"quiet":true}]}
+{"id":"feeds-048","category":"追问链接","turns":[{"as":"member","text":"豆瓣国产剧周榜前三，只报第一名和第三名","feeds":["豆瓣国内剧集"]},{"as":"member","text":"刚才你写在后面的那部，直接发豆瓣网址，别搜","reuse":3,"shown":2,"quiet":true}]}
+{"id":"feeds-049","category":"追问链接","turns":[{"as":"member","text":"知乎热榜前三挑第一、第三两个标题，按这个顺序写","feeds":["知乎"]},{"as":"member","text":"你说的后一条的链接？用上条，不用重查","reuse":3,"shown":2,"quiet":true}]}
 {"id":"feeds-050","category":"追问链接","turns":[{"as":"member","text":"B站热搜前三，告诉我第3个词就好","feeds":["B站热搜"]},{"as":"member","text":"上个词的搜索页地址，只用前面的","reuse":3,"quiet":true}]}
-{"id":"feeds-051","category":"追问链接","turns":[{"as":"member","text":"贴吧热榜前两条标题抄一下","feeds":["贴吧"]},{"as":"member","text":"刚才第二条的地址能给下吗？就刚看到的","reuse":2,"quiet":true}]}
-{"id":"feeds-052","category":"追问链接","turns":[{"as":"member","text":"本周豆瓣全球剧集榜前二名的名字","feeds":["豆瓣全球剧集"]},{"as":"member","text":"后一个的豆瓣链接也给一下，用上次数据","reuse":2,"quiet":true}]}
+{"id":"feeds-051","category":"追问链接","turns":[{"as":"member","text":"贴吧热榜前两条标题抄一下","feeds":["贴吧"]},{"as":"member","text":"刚才第二条的地址能给下吗？就刚看到的","reuse":2,"shown":2,"quiet":true}]}
+{"id":"feeds-052","category":"追问链接","turns":[{"as":"member","text":"本周豆瓣全球剧集榜前二名的名字","feeds":["豆瓣全球剧集"]},{"as":"member","text":"后一个的豆瓣链接也给一下，用上次数据","reuse":2,"shown":2,"quiet":true}]}
 {"id":"feeds-053","category":"追问链接","turns":[{"as":"member","text":"豆瓣国内综艺热榜，排第一的名字是啥","feeds":["豆瓣国内综艺"]},{"as":"member","text":"刚那综艺直接给豆瓣地址吧，别刷新","reuse":1,"quiet":true}]}
 {"id":"feeds-054","category":"追问链接","turns":[{"as":"member","text":"豆瓣世界综艺口碑榜，第一和第二是谁，先别发链接","feeds":["豆瓣全球综艺"]},{"as":"member","text":"上面第一条的网址给我，我不要新榜","reuse":1,"quiet":true}]}
-{"id":"feeds-055","category":"追问链接","turns":[{"as":"member","text":"IT之家日榜前两条新闻只要标题","feeds":["IT之家日榜"]},{"as":"member","text":"刚才你读的第二条，网址给我，别再搜","reuse":2,"quiet":true}]}
+{"id":"feeds-055","category":"追问链接","turns":[{"as":"member","text":"IT之家日榜前两条新闻只要标题","feeds":["IT之家日榜"]},{"as":"member","text":"刚才你读的第二条，网址给我，别再搜","reuse":2,"shown":2,"quiet":true}]}
 {"id":"feeds-056","category":"追问链接","turns":[{"as":"member","text":"先看下HN热门榜前两条，中文说说，不要网址","feeds":["Hacker News热门"]},{"as":"member","text":"第一条文章的链接有吗？不用重查","reuse":1,"quiet":true}]}
-{"id":"feeds-057","category":"追问链接","turns":[{"as":"member","text":"Hacker News best前两项是什么，只报标题","feeds":["Hacker News最佳"]},{"as":"member","text":"你上面提到的后面那条链接给我，照旧别刷新","reuse":2,"quiet":true}]}
+{"id":"feeds-057","category":"追问链接","turns":[{"as":"member","text":"Hacker News best前两项是什么，只报标题","feeds":["Hacker News最佳"]},{"as":"member","text":"你上面提到的后面那条链接给我，照旧别刷新","reuse":2,"shown":2,"quiet":true}]}
 {"id":"feeds-058","category":"追问链接","turns":[{"as":"member","text":"Hacker News最新页首条原题，先别发网址","feeds":["Hacker News最新"]},{"as":"member","text":"上一条的原始网址，别去刷列表","reuse":1,"quiet":true}]}

@@ -61,6 +61,16 @@ func TestAroundQuoteAndPaging(t *testing.T) {
 	if result := scope.call("qq_around", json.RawMessage(`{"id":"981"}`)); strings.Contains(result, "第19句") || calls != before {
 		t.Fatal("模型不能猜测编号", result)
 	}
+	scope.qq.msg.messageID = 981
+	if result := scope.call("qq_around", json.RawMessage(`{"id":"981"}`)); !strings.Contains(result, "第19句") || scope.qq.seen[981] {
+		t.Fatal("应能查当前群消息的前后文，不能扩大其他工具的已见范围", result)
+	}
+	scope.qq.privateGroup = true
+	if result := scope.call("qq_around", json.RawMessage(`{"id":"981"}`)); !strings.HasPrefix(result, "请引用") {
+		t.Fatal("代查时不能把私聊消息号当作群内消息号", result)
+	}
+	scope.qq.privateGroup = false
+	before = calls
 	q.recallHistory(42, 0, 980)
 	if result := scope.call("qq_around", json.RawMessage("{}")); strings.Contains(result, "第") || calls != before {
 		t.Fatal("撤回后不应读出任一邻居", result)

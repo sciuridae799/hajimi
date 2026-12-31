@@ -288,6 +288,13 @@ func (m *SessionManager) prepare(msg *Incoming) (Command, string, error) {
 	if !ok {
 		return Command{}, "", nil
 	}
+	// 读取器从本轮事件取原网址。普通问答在入队前去掉临时参数，避免进入提示、记忆和会话。
+	if msg.Channel == "qq" {
+		switch cmd.Kind {
+		case Ask, QueueAsk, New, ForkSide, ForkTakeover, Agent:
+			cmd.Argument = publicShareHistory(cmd.Argument)
+		}
+	}
 	switch cmd.Kind {
 	case New, Ask, List, Switch, Remember, Forget, Status, Jobs, Stop, QueueAsk, ForkSide, ForkTakeover, ModelInfo, ModelSwitch, Search, ReadWeb, Research, Agent, Platform:
 		key, err := msg.chatKey()
@@ -326,6 +333,10 @@ func (m *SessionManager) recentFor(id uint64, limit int, viewer int64) ([]messag
 	h = h[max(0, len(h)-limit/2):]
 	for i, turn := range h {
 		question := turn.Question
+		if m.config != nil && m.config.ChannelBackend == "qq_onebot" {
+			// 兼容旧版本保存的普通提问。
+			question = publicShareHistory(question)
+		}
 		if turn.Sender > 0 {
 			question = fmt.Sprintf("群友%d：%s", turn.Sender, question)
 		}

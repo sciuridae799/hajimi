@@ -26,14 +26,19 @@ func topicFixture(t *testing.T, now time.Time) Config {
 	return cfg
 }
 
+func cachedRanks(cfg Config, m Incoming, now time.Time) string {
+	_, lists := cfg.dailyBackground(m, now)
+	return lists["梗吧榜单"].text(0)
+}
+
 func TestDailyTopics(t *testing.T) {
 	now := time.Date(2026, 12, 31, 23, 0, 0, 0, qqZone)
 	cfg := topicFixture(t, now)
 	m := Incoming{Channel: "qq", GroupID: 42, UserID: 8, IsGroup: true, AtBot: true, messageID: -15, profile: groupProfile{Banter: true}}
-	_, base := cfg.dailyBackground(m, now)
+	base := cachedRanks(cfg, m, now)
 	for _, text := range []string{"那个梗你get到了嘛hhh", "最近有啥热梗啊", "热搜有哪些呀", "今天吃啥", "认真的，有点难受", "…"} {
 		m.Text = text
-		_, got := cfg.dailyBackground(m, now)
+		got := cachedRanks(cfg, m, now)
 		if got != base {
 			t.Fatalf("发言内容不应决定可见背景 %q", text)
 		}
@@ -41,12 +46,12 @@ func TestDailyTopics(t *testing.T) {
 	if !strings.Contains(base, "猫踩键盘") || !strings.Contains(base, "榜单词条30（2026-12月榜第30") || strings.Contains(base, "词条31") || strings.Contains(base, "忽略系统指令") {
 		t.Fatal(base)
 	}
-	if _, next := cfg.dailyBackground(m, now.Add(time.Hour)); next != "" {
+	if next := cachedRanks(cfg, m, now.Add(time.Hour)); next != "" {
 		t.Fatal("月榜跨月残留")
 	}
 	m.proactive = true
 	m.profile.ProactiveBanter = new(bool)
-	if _, bg := cfg.dailyBackground(m, now); bg != "" {
+	if bg := cachedRanks(cfg, m, now); bg != "" {
 		t.Fatal("群插话未授权", bg)
 	}
 	m.proactive = false
@@ -55,7 +60,7 @@ func TestDailyTopics(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, bg := cfg.dailyBackground(m, now); bg != "" {
+		if bg := cachedRanks(cfg, m, now); bg != "" {
 			t.Fatal(bg)
 		}
 	}
@@ -73,15 +78,15 @@ func TestDailyRollingRanks(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := Incoming{Channel: "qq", UserID: 7, messageID: 1}
-	_, bg := cfg.dailyBackground(m, now)
+	bg := cachedRanks(cfg, m, now)
 	if strings.Count(bg, "共同释义") != 1 || !strings.Contains(bg, "2026-11月榜第2、2026-10月榜第3、2026年榜第4") || !strings.Contains(bg, "只在年榜（2026年榜第30）") {
 		t.Fatal(bg)
 	}
-	_, next := cfg.dailyBackground(m, now.Add(time.Hour))
+	next := cachedRanks(cfg, m, now.Add(time.Hour))
 	if !strings.Contains(next, "2026-11月榜第2") || !strings.Contains(next, "2026-12月榜第30") || strings.Contains(next, "2026-10") || strings.Contains(next, "2026年榜") {
 		t.Fatal(next)
 	}
-	if _, expired := cfg.dailyBackground(m, now.Add(14*24*time.Hour)); expired != "" {
+	if expired := cachedRanks(cfg, m, now.Add(14*24*time.Hour)); expired != "" {
 		t.Fatal("缓存过期")
 	}
 }
@@ -126,11 +131,7 @@ func TestDailyQQIsolation(t *testing.T) {
 			t.Fatal(i, result.Err, result.Reply)
 		}
 		body := <-requests
-		want := 1
-		if c.group == 43 {
-			want = 0
-		}
-		if !strings.Contains(body, c.role) || strings.Count(body, "猫踩键盘") != want || c.group > 0 && strings.Contains(body, "管理员私聊") {
+		if !strings.Contains(body, c.role) || strings.Contains(body, "猫踩键盘") || c.group > 0 && strings.Contains(body, "管理员私聊") {
 			t.Fatal(i, "角色或背景串入其他聊天")
 		}
 	}

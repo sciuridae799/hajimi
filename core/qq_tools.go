@@ -12,6 +12,7 @@ import (
 
 // 一轮一份。授权范围来自已通过 QQ 鉴权的事件，不接受模型指定聊天、路径根或 OneBot 动作。
 type qqReadScope struct {
+	daily                   map[string]dailyList
 	feedRefs                []feedRef
 	memeResults             string
 	imageResults            []string

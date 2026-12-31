@@ -60,14 +60,26 @@ def urls(s):
     return [unquote(url.rstrip(').,;:！】\x60」*"\'')) for url in URL.findall(s)]
 
 
-def ref_urls(previous, rank):
+def ref_urls(previous, rank, shown=None):
     result = set()
+    positions = defaultdict(set)
+    answer = previous.get("answer", "")
     for call in previous.get("calls", []):
         if call["name"] != "qq_feeds":
             continue
         for line in call.get("output", "").splitlines():
             if line.startswith(f"{rank}. "):
                 result.update(urls(line))
+            if shown and re.match(r"^\d+\. ", line):
+                title = re.split(r" · | https?://", line.split(". ", 1)[1], 1)[0].strip()
+                if title and title in answer:
+                    positions[answer.index(title)].update(urls(line))
+    # 追问展示顺序时，用回答里能对上的原题处理跳号、重排和重复获取。
+    # 标题被翻译或改写时保留用例指定的原榜位置。
+    if shown and 0 < shown <= len(positions):
+        matches = positions[sorted(positions)[shown - 1]]
+        if len(matches) == 1:
+            return matches
     return result
 
 
@@ -100,7 +112,7 @@ def grade(case, j, trace, previous):
         checks["各榜有数据"] = set(exp["feeds"]) <= sites(
             c for c in selected if c.get("status") == "ok" and "\n1. " in c.get("output", ""))
     if "reuse" in exp:
-        refs = ref_urls(previous, exp["reuse"])
+        refs = ref_urls(previous, exp["reuse"], exp.get("shown"))
         returned = set(urls(answer))
         checks["有原始链接"] = bool(refs)
         checks["追问链接一致"] = bool(returned) and returned <= refs

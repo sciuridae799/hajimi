@@ -10,6 +10,33 @@ import (
 	"testing"
 )
 
+func TestQQPageInputIsolation(t *testing.T) {
+	q := permissionQQ(t)
+	q.cfg.GroupContextDefaultLimit, q.cfg.GroupContextMaxChars = 10, 4000
+	const link = "https://example.org/doc?section=morning#read"
+	m := Incoming{Channel: "qq", GroupID: 42, UserID: 8, IsGroup: true, AtBot: true, messageID: 17,
+		Text: "请解释 " + link, qq: q, lookup: func(context.Context, string, string) object { return nil }}
+	cmd, key, err := q.chat.sessions.prepare(&m)
+	if err != nil || cmd.Kind != Ask || cmd.Argument != "请解释 https://example.org/doc" {
+		t.Fatal(cmd, err)
+	}
+	tr := &turn{ctx: t.Context(), msg: m, cmd: cmd}
+	s := q.cfg.conversationTools(t.Context(), m, 1, false)
+	s.renderTurn = tr
+	if s.pageLink() != link {
+		t.Fatal("原地址只应提供给读取器", s.pageLink())
+	}
+	result, err := q.chat.sessions.commit(key, cmd, nil, "已阅读", 8, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, _ := q.chat.sessions.recentFor(result.Current.ID, 8, 11)
+	raw, err := os.ReadFile(q.cfg.StatePath)
+	if err != nil || len(history) != 2 || strings.Contains(fmt.Sprint(history), "morning") || strings.Contains(string(raw), "morning") {
+		t.Fatal("地址参数被带入后续问答或会话文件", err)
+	}
+}
+
 func TestQQDirectoryPagination(t *testing.T) {
 	cfg := Config{StatePath: filepath.Join(t.TempDir(), "state.json"), ChannelBackend: "qq_onebot", ManagedGroups: true, OwnerQQ: []int64{7}, Tools: ToolConfig{Enabled: true, OwnerOnly: true}, GroupContextMaxChars: 3000, GroupContextDefaultLimit: 15}
 	q := (&Chat{sessions: &SessionManager{config: &cfg, state: sessionState{Groups: []int64{42}}}}).QQ(t.Context())

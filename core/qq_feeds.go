@@ -40,12 +40,41 @@ func (s *qqReadScope) canReadFeeds() bool {
 	return os.Getenv("HAJIMI_FEEDS") == "1" && !s.shared && s.canSearchWeb()
 }
 
-// 只供同一聊天、会话和发言人紧接着追问，不写入长期记忆。
-type feedSnapshot struct {
+func (s *qqReadScope) feedSites() []string {
+	var sites []string
+	if s.canReadFeeds() {
+		sites = feedNames
+	}
+	if lists := s.dailyFeeds(); len(lists) > 0 {
+		sites = append(slices.Clip(sites), slices.Sorted(maps.Keys(lists))...)
+	}
+	return sites
+}
+
+func (s *qqReadScope) dailyFeeds() map[string]dailyList {
+	if s.noSearch || s.shared || s.privateRead {
+		return nil
+	}
+	return s.daily
+}
+
+// 调度器按聊天隔离。每个会话只保留各自发言人上一轮看榜的链接。
+type feedKey struct {
 	session uint64
 	user    int64
-	at      time.Time
-	refs    string
+}
+
+type feedSnapshot struct {
+	at   time.Time
+	refs string
+}
+
+// 与其他调度状态一样，在调度器锁内读取，过期后不再传给模型。
+func (s *scheduler) previousFeed(key feedKey, now time.Time) string {
+	maps.DeleteFunc(s.lastFeeds, func(_ feedKey, v feedSnapshot) bool {
+		return now.Sub(v.at) >= 10*time.Minute
+	})
+	return s.lastFeeds[key].refs
 }
 
 type feedRef struct {
@@ -65,7 +94,12 @@ func (s *qqReadScope) feedIndex(reply string) string {
 	}
 	slices.SortStableFunc(s.feedRefs, func(a, b feedRef) int { return cmp.Compare(position(a), position(b)) })
 	var index strings.Builder
+	seen := make(map[string]bool)
 	for _, x := range s.feedRefs {
+		if seen[x.link] {
+			continue
+		}
+		seen[x.link] = true
 		if index.Len()+len(x.site)+len(x.title)+len(x.link) > 9000 {
 			break
 		}
@@ -151,6 +185,10 @@ func feedRows(ctx context.Context, path string, limit int, now time.Time) ([]fee
 }
 
 func (s *qqReadScope) feeds(site string, limit int, request string) string {
+	if list, ok := s.dailyFeeds()[site]; ok {
+		s.remaining--
+		return list.text(limit)
+	}
 	path := feedPaths[site]
 	if path == "" || !s.canReadFeeds() {
 		return "工具或路径未授权"

@@ -31,6 +31,8 @@ func (tools toolScope) beforeReply(ctx context.Context) string {
 	if !s.canSearchWeb() || tools.decision == nil {
 		return ""
 	}
+	// 预查失败也恢复主模型原有的工具范围。显式 offline 仍由 noSearch 控制。
+	defer func() { s.textOnly = false; s.newsSearch = false }()
 	judge := *tools.decision
 	judge.voice = ""
 	var p struct{ Mode, Query string }
@@ -64,8 +66,6 @@ func (tools toolScope) beforeReply(ctx context.Context) string {
 		return ""
 	}
 	defer func() { log.Printf("search_plan mode=%s duration_ms=%d", p.Mode, time.Since(start).Milliseconds()) }()
-	// 预查只读取文字。跳过预查不等于禁止主模型按上下文继续查询。
-	defer func() { s.textOnly = false; s.newsSearch = false }()
 	var result string
 	switch p.Mode {
 	case "offline":

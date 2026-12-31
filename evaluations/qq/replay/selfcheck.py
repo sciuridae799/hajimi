@@ -1,9 +1,15 @@
 """Exercise the offline report with mixed turns, retries and a missing third run."""
 import json
-from score import collect, report
+from score import collect, ref_urls, report
 
 
 def check(tmp):
+    items = {"name": "qq_feeds", "output": "1. 甲 https://example.org/a\n3. 乙 · 5 points https://example.org/b"}
+    previous = {"calls": [items, items], "answer": "甲、乙"}
+    assert ref_urls(previous, 2, shown=2) == {"https://example.org/b"}
+    assert not ref_urls(previous, 2)
+    previous["answer"] = "乙、甲"
+    assert ref_urls(previous, 3, shown=2) == {"https://example.org/a"}
     folder = tmp / "offline"
     folder.mkdir()
     case = dict(id="sample", suite="feeds", category="追问链接", turns=[

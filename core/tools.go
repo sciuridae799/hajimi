@@ -69,12 +69,13 @@ func (s toolScope) definitions(claude bool) []object {
 	if s.canRecallSpeaker() {
 		funcs = append(funcs, function{"qq_my_memory", "需要了解当前发言人自己以前说过的偏好或称呼时，query 写入记录类别和具体主题，类别可选偏好、称呼、个人。私聊也可查本人笔记和关系。群里只查本人在本群的自述，不能查询他人、别群或私聊。"})
 	}
+	var sites []string
 	if s.public != nil {
 		if s.public.canResearch() {
 			funcs = append(funcs, function{"qq_research", "对公开问题做多来源调研并尝试读取原文。与仅看搜索摘要不同，适合查证具体引语、比对说法或补充上下文。"})
 		}
-		if s.public.canReadFeeds() {
-			funcs = append(funcs, function{"qq_feeds", "无需链接或关键词，按 site 获取热搜词和话题摘要、今日简报、AI 新闻、豆瓣口碑周榜、IT之家排行、Hacker News（HN）热门/最新/最佳、历史上的今天、Epic 当前免费游戏或必应壁纸。一次选一个来源，可比较多个榜。具体事件进展可另搜原文，B站视频榜用 qq_bili。"})
+		if sites = s.public.feedSites(); len(sites) > 0 {
+			funcs = append(funcs, function{"qq_feeds", "按 site 选一个可用榜单、简报或资讯源，无需关键词。新闻摘录和梗吧榜单来自本地缓存。核实具体进展可另搜原文，B站视频榜用 qq_bili。"})
 		}
 		if s.public.canSearchSite() {
 			funcs = append(funcs, function{"qq_bili", "热门和排行直接列出 B 站视频和链接，区别于热搜词。查评论、弹幕传本轮 BV 号，查动态传本轮动态编号。"})
@@ -110,7 +111,7 @@ func (s toolScope) definitions(claude bool) []object {
 			scope = s.qq
 		}
 		if scope.canReadAround() {
-			funcs = append(funcs, function{"qq_around", "按顺序查看本群或管理员本人私聊中一条消息前后各最多 10 条。可指定本轮已见或对方给出的消息编号，省略时使用当前引用。"})
+			funcs = append(funcs, function{"qq_around", "需要上下文时查看一条消息前后各最多 10 条。可用当前群消息号、本轮已见或对方给出的编号，省略时使用引用。"})
 		}
 	}
 	if s.qq != nil {
@@ -226,8 +227,8 @@ func (s toolScope) definitions(claude bool) []object {
 		} else if fn.name == "qq_recent_note" {
 			props["action"] = object{"type": "string", "enum": []string{"body", "original", "photos", "comments", "danmaku", "both"}}
 		} else if fn.name == "qq_feeds" {
-			props["site"] = object{"type": "string", "enum": feedNames}
-			props["limit"] = object{"type": "integer", "minimum": 1, "maximum": 20, "description": "需要的条数，默认5条，每日60秒默认整期"}
+			props["site"] = object{"type": "string", "enum": sites}
+			props["limit"] = object{"type": "integer", "minimum": 1, "maximum": 20, "description": "需要的条数，默认5条，每日60秒及本地资料默认整期"}
 			if s.public.canSearchImages() {
 				props["request"] = object{"type": "string", "description": "仅当对方想收到必应壁纸或每日60秒图片时，逐字摘录本轮发图请求。填入后会自动发图。"}
 			}
@@ -523,6 +524,7 @@ func (s toolScope) invoke(name string, args json.RawMessage) string {
 	if spec := s.schemas[name]; spec != nil {
 		canonical, problem := checkToolArgs(spec, args)
 		if problem != "" {
+			s.recordCheck(name, "invalid", "")
 			log.Printf("tool_call name=%s status=invalid duration_ms=0", name)
 			return "本次未执行。" + problem + "。结合原问题和上次参数，按工具定义修正后再试。"
 		}
@@ -554,14 +556,25 @@ func (s toolScope) invoke(name string, args json.RawMessage) string {
 }
 
 func toolOutcome(out string) (string, string) {
+	// 匹配程序给出的状态前缀，避免把正文里提到的错误当成工具失败。
+	starts := func(prefixes ...string) bool {
+		for _, p := range prefixes {
+			if strings.HasPrefix(out, p) {
+				return true
+			}
+		}
+		return false
+	}
 	switch {
-	case out == "工具或路径未授权" || strings.HasPrefix(out, "只能核对") || strings.HasPrefix(out, "群模型和设置仅"):
+	case out == "工具或路径未授权", starts("只能核对", "群模型和设置仅"):
 		return "denied", ""
-	case strings.HasPrefix(out, "只查本轮") || strings.HasPrefix(out, "请仅查") || strings.HasPrefix(out, "只可使用本轮") || strings.HasPrefix(out, "请先搜索") || out == "未知查询方式。":
+	case out == "未知查询方式。", starts("请引用消息，或使用本轮", "只查本轮", "请仅查", "只可使用本轮", "请先搜索"):
 		return "invalid", "可按参数要求修正后再查，不重复提交相同请求。"
-	case strings.HasPrefix(out, "没有可用的文字结果") || out == "" || out == "[]" || strings.HasPrefix(out, "没有匹配") || strings.HasPrefix(out, "没有找到") || strings.HasPrefix(out, "这次没有取得梗"):
+	case out == "", out == "[]", starts("没读到公开搜索结果", "cnmeme.wiki 未查到", "未找到该群文件",
+		"在当前聊天未查到这条可见消息", "没有可用的文字结果", "没有匹配", "没有找到", "这次没有取得梗"):
 		return "empty", "未命中不代表不存在。可减少筛选条件或换用本轮可用的其他来源。"
-	case out == "调研未完成。", strings.HasPrefix(out, "未能取得站内搜索结果"), strings.HasPrefix(out, "榜单服务暂未"), strings.HasPrefix(out, "搜索暂未") || strings.HasPrefix(out, "QQ 未返回") || strings.HasPrefix(out, "QQ 历史查询失败") || strings.HasPrefix(out, "搜到了结果，但没能") || strings.HasPrefix(out, "图片搜索服务") || strings.HasPrefix(out, "分享已失效") || out == "资料目录不可用":
+	case out == "调研未完成。", out == "资料目录不可用", starts("未能读取公开网页", "未能读取所引用的消息", "暂时无法读取附近记录",
+		"未能取得站内搜索结果", "榜单服务暂未", "搜索暂未", "QQ 未返回", "QQ 历史查询失败", "搜到了结果，但没能", "图片搜索服务", "分享已失效"):
 		return "unavailable", "这次未取得结果。可换用其他已授权来源，说明未核实的部分。"
 	}
 	return "ok", ""

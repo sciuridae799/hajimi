@@ -48,10 +48,17 @@ func (s toolScope) recordCheck(name, status, out string) {
 			}
 		}
 	}
-	if status == "ok" {
+	switch status {
+	case "ok":
 		status = "有返回"
-	} else if status == "invalid" {
+	case "invalid":
 		status = "参数未通过"
+	case "empty":
+		status = "未命中"
+	case "unavailable":
+		status = "读取失败"
+	case "denied":
+		status = "未授权"
 	}
 	entry := name + "(" + status + ")"
 	if !strings.Contains(*target, entry) {

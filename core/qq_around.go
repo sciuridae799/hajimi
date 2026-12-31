@@ -76,7 +76,9 @@ func (s *qqReadScope) readAround(raw string) string {
 	if raw == "" {
 		id = quoted
 	}
-	if id == 0 || id != quoted && !s.seen[id] && !slices.Contains(aroundNumber.FindAllString(s.msg.Text, -1), fmt.Sprint(id)) {
+	// 系统提示已给出当前群消息号。私聊代查群记录时，事件号属于私聊，不能作为群消息号。
+	current := s.msg.IsGroup && !s.privateGroup && id == s.msg.messageID
+	if id == 0 || !current && id != quoted && !s.seen[id] && !slices.Contains(aroundNumber.FindAllString(s.msg.Text, -1), fmt.Sprint(id)) {
 		return "请引用消息，或使用本轮已见的消息编号。"
 	}
 	s.remaining--

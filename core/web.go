@@ -150,6 +150,9 @@ func publicGet(ctx context.Context, raw string, permitted func(string) bool) (*h
 func publicRequest(ctx context.Context, method, raw string, permitted func(string) bool) (*http.Response, error) {
 	return publicRequestAccept(ctx, method, raw, permitted, "")
 }
+
+const publicPageTimeout = 18 * time.Second
+
 func publicRequestAccept(ctx context.Context, method, raw string, permitted func(string) bool, accept string) (*http.Response, error) {
 	u, err := pageURL(raw)
 	if err != nil {
@@ -159,7 +162,7 @@ func publicRequestAccept(ctx context.Context, method, raw string, permitted func
 		return nil, errors.New("不支持该站点")
 	}
 	tr := &http.Transport{DialContext: publicDial, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10}
-	client := http.Client{Transport: tr, Timeout: 18 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	client := http.Client{Transport: tr, Timeout: publicPageTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 4 {
 			return errors.New("重定向过多")
 		}
@@ -211,8 +214,19 @@ func readSharedPage(ctx context.Context, raw string) (string, error) {
 			}
 		}
 	}
-	return readPage(ctx, raw)
+	// 单条公开分享遇到瞬时超时或连接提前结束，在原有网页时限内补读一次。
+	// 不重试 HTTP 拒绝、内容类型错误或已取消的对话，不额外发起模型请求。
+	budget, stop := context.WithTimeout(ctx, publicPageTimeout)
+	defer stop()
+	first, cancel := context.WithTimeout(budget, publicPageTimeout/2)
+	body, err := readPage(first, raw)
+	cancel()
+	if budget.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)) {
+		return readPage(budget, raw)
+	}
+	return body, err
 }
+
 func readPage(ctx context.Context, raw string) (string, error) {
 	resp, err := publicGet(ctx, raw, nil)
 	if err != nil {
@@ -236,6 +250,9 @@ func pageText(resp *http.Response, limit int, raw bool) (string, error) {
 		for body.Len() < limit*4 {
 			token := z.Next()
 			if token == html.ErrorToken {
+				if z.Err() != io.EOF {
+					return "", z.Err()
+				}
 				break
 			}
 			if token == html.StartTagToken && skip == "" {
@@ -281,7 +298,7 @@ func (m *modelClient) webTask(ctx context.Context, cmd Command) (string, error) 
 			question = "总结这篇网页的重点。"
 		}
 		answer, err := m.ask(ctx, system, []message{{"user", question + "\n[1] 网页正文\n" + body}}, toolScope{})
-		return answer + "\n\n[1] " + raw, err
+		return answer + "\n\n[1] " + publicShareHistory(raw), err
 	}
 	hits, err := m.searchWeb(ctx, cmd.Argument)
 	if cmd.Kind == Research {

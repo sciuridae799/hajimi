@@ -60,6 +60,38 @@ func TestSearchBeforeReply(t *testing.T) {
 	}
 }
 
+func TestFailedPresearchKeepsPlatformTools(t *testing.T) {
+	q := permissionQQ(t)
+	q.cfg.GroupContextDefaultLimit, q.cfg.GroupContextMaxChars = 10, 4000
+	q.cfg.Features.ImageSearchAll, q.cfg.Features.ExternalImages = true, true
+	m := Incoming{Channel: "qq", GroupID: 42, UserID: 8, IsGroup: true, AtBot: true, messageID: 8,
+		Text: "在B站找旅行视频", qq: q, lookup: func(context.Context, string, string) object { return nil }}
+	for _, mode := range []string{"error", "invalid", "offline"} {
+		s := q.cfg.conversationTools(t.Context(), m, 1, false)
+		s.renderTurn = &turn{ctx: t.Context(), msg: m, cmd: Command{Kind: Ask}}
+		client := &modelClient{deepseek: true, endpoint: "https://example.invalid", config: ModelConfig{APIKey: "test", Model: "test"}}
+		client.http = &http.Client{Transport: searchTransport(func(*http.Request) (*http.Response, error) {
+			code, content := 200, "invalid"
+			if mode == "error" {
+				code = 400
+			} else if mode == "offline" {
+				content = `{"mode":"offline","query":""}`
+			}
+			body, _ := json.Marshal(object{"choices": []object{{"message": message{"assistant", content}}}})
+			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+		})}
+		s.public.client, s.decision = client, client
+		s.beforeReply(t.Context())
+		s.declared = map[string]bool{}
+		s.definitions(false)
+		for _, name := range []string{"qq_bili", "qq_site_search", "qq_image_search"} {
+			if s.declared[name] != (mode != "offline") {
+				t.Errorf("mode=%s tool=%s", mode, name)
+			}
+		}
+	}
+}
+
 func TestDailyNewsFreshness(t *testing.T) {
 	now := time.Now()
 	d := dailyDigest{NewsCollected: now.Unix(), News: []newsEntry{
@@ -67,11 +99,11 @@ func TestDailyNewsFreshness(t *testing.T) {
 		{Source: "中新网", Title: "旧消息", URL: "https://www.chinanews.com.cn/a", Published: now.Add(-49 * time.Hour).Unix()},
 		{Source: "IT之家", Title: "来源错误", URL: "https://www.ithome.com.example.org/", Published: now.Unix()},
 	}}
-	_, bg := d.newsBackground(now)
+	bg := d.newsBackground(now).text(0)
 	if !strings.Contains(bg, "当天消息") || strings.Contains(bg, "旧消息") || strings.Contains(bg, "来源错误") {
 		t.Fatal(bg)
 	}
-	if _, bg := d.newsBackground(now.Add(36 * time.Hour)); bg != "" {
+	if bg := d.newsBackground(now.Add(36 * time.Hour)).text(0); bg != "" {
 		t.Fatal(bg)
 	}
 }
