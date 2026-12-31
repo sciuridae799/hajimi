@@ -144,7 +144,7 @@ func (s *qqReadScope) groupReport(action, period, query string) string {
 
 func (s toolScope) qqAction(name string, args json.RawMessage) string {
 	const denied = "工具或路径未授权"
-	var arg struct{ Action, Target string }
+	var arg struct{ Action string }
 	if !s.directAction() || s.renderTurn.shareRead || len(s.renderTurn.msg.media) > 0 || json.Unmarshal(args, &arg) != nil {
 		return denied
 	}
@@ -172,22 +172,6 @@ func (s toolScope) qqAction(name string, args json.RawMessage) string {
 		}
 		t.learnedFacts = nil
 		t.actions.setting = result
-	case "qq_mention":
-		if !q.groupDirectoryOwner(m) || !cfg.Interactions.Mentions || cfg.Interactions.OwnerCommandOnly || arg.Target == "" {
-			return denied
-		}
-		if arg.Target == "OTHER" {
-			if !s.confirmed("mention_other") {
-				return denied
-			}
-			arg.Target = "另一个人"
-		} else if arg.Target == "另一个人" || !strings.Contains(m.Text, arg.Target) || !s.confirmed("mention") {
-			return denied
-		}
-		t.actions.setting = q.mentionMember(t.ctx, p, arg.Target)
-		if t.actions.setting == "" {
-			t.actions.setting = "本轮点名请求已处理，请勿重复。"
-		}
 	case "qq_private_lookup":
 		if !cfg.groupPrivateLookup(m) || !s.confirmed("private_lookup") {
 			return denied

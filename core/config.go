@@ -12,7 +12,15 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+type ManagedGroupDefaults struct {
+	MemberRead bool `toml:"member_read"`
+	Banter     bool `toml:"banter"`
+	DualAudio  bool `toml:"dual_audio"`
+}
+
 type Config struct {
+	ManagedDefaults ManagedGroupDefaults `toml:"managed_group_defaults"`
+
 	AGYConfig
 	GuestImageCooldown int      `toml:"guest_image_gen_cooldown_secs"`
 	OwnerName          string   `toml:"owner_name"`

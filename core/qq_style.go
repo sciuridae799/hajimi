@@ -289,8 +289,6 @@ func (cfg *Config) qqInstructions(m Incoming, functions bool) string {
 		}
 		if m.loopWarning {
 			lines = append(lines, m.loopHint)
-		} else if cfg.Interactions.Mentions && !cfg.Interactions.OwnerCommandOnly {
-			lines = append(lines, "需要点名时可用 [at:号码] 提及本轮的一位群友。")
 		}
 		if n := m.profile.fold(cfg); n > 0 {
 			lines = append(lines, fmt.Sprintf("[群聊长度提示：本群回复总字数达到 %[1]d 字会自动折叠为合并转发；非必须长篇展开的场景尽量控制在 %[1]d 字以内直出]", n))
@@ -375,7 +373,9 @@ func (q *QQ) decorate(m Incoming, g *groupLog, r *TaskResult) {
 		id := number(strings.TrimSpace(arg))
 		switch tag {
 		case "at":
-			if m.IsGroup && id > 0 && q.cfg.Interactions.Mentions && !q.cfg.Interactions.OwnerCommandOnly && !m.loopWarning && (m.UserID == id || slices.ContainsFunc(m.groupContext, func(l line) bool { return l.user == id })) {
+			// 群友只能被回应本人。主人模式下，点名别人只走已复核的工具。
+			inlineOwner := slices.Contains(q.cfg.OwnerQQ, m.UserID)
+			if m.IsGroup && !m.proactive && !q.cfg.Tools.OwnerOnly && id > 0 && q.cfg.Interactions.Mentions && !q.cfg.Interactions.OwnerCommandOnly && !m.loopWarning && (m.UserID == id || inlineOwner && slices.ContainsFunc(m.groupContext, func(l line) bool { return l.user == id })) {
 				r.Mention = id
 				return slot(inlineAction{At: id})
 			}
@@ -535,7 +535,12 @@ func (cfg *Config) channelCapabilities(m Incoming, functions bool) string {
 			}
 		}
 		if cfg.Interactions.Mentions && len(cfg.OwnerQQ) == 1 && cfg.OwnerQQ[0] == m.UserID {
-			description += "只有当前管理员明确要求时可点名，群内 @ 你发 /a 点名 群名片或QQ号，也可说帮我叫一下某人。会查真实群名单，成功只发原生 @。不能只凭记录猜成员。"
+			description += "主人可以在群内 @ 你发 /a 点名 群名片或QQ号。"
+			if functions && !cfg.Interactions.OwnerCommandOnly {
+				description += "主人要求叫人、点名、at 或戳某位群友时用 qq_mention，直接让工具核实目标，不用文字模拟。"
+			}
+		} else {
+			description += "普通群友不能指挥你点名或戳其他人。可以戳发言人自己。"
 		}
 	}
 	if cfg.Interactions.Stickers {
@@ -561,7 +566,7 @@ func (cfg *Config) channelCapabilities(m Incoming, functions bool) string {
 		}
 	} else if cfg.privateOwner(m) {
 		if functions {
-			description += "管理员私聊，申请列表用 owner_pending，需求转交用 owner_requests，后台查询用 owner_jobs。审批、代发、发布、同步、清缓存、生活记录写入及群设置变更要由本人发命令，查用法调用 qq_help。可查群和好友、指定群成员、精华、历史、群文件、导出记录、管理白名单黑名单、设置群和运行后台任务。私聊可指定群号或完整群名。查过后可在同一会话接着问该群。"
+			description += "管理员私聊，申请列表用 owner_pending，需求转交用 owner_requests，后台查询用 owner_jobs。有 owner_manage 时群设置、切换模型、主动关心用该工具，审批、代发、黑名单和白名单变更先用它生成预览，只有本人另发确认码才执行。发布、同步、清缓存及生活记录写入由本人发命令，查用法调用 qq_help。可查群和好友、指定群成员、精华、历史、群文件、导出记录、管理白名单黑名单、设置群和运行后台任务。私聊可指定群号或完整群名。查过后可在同一会话接着问该群。"
 			description += "可按要求读取授权资料、发指定图片、排版出图。"
 		} else {
 			description += "管理员可直接发 /a 帮助 查看命令。本轮没有接入 QQ 查询和专用资料目录工具，不要声称能直接调用。"

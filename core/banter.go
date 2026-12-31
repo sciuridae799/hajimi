@@ -21,11 +21,11 @@ func (cfg *Config) groupSettings(profiles map[int64]groupProfile, id int64) grou
 		p.Short = slices.Contains(cfg.ShortBubbleGroups, id)
 	}
 	if p.InheritBanter {
-		p.Banter = slices.Contains(cfg.BanterGroups, id)
+		p.Banter = cfg.ManagedGroups && cfg.ManagedDefaults.Banter || slices.Contains(cfg.BanterGroups, id)
 	}
 	if p.InheritVoice {
 		p.Voice = ""
-		if slices.Contains(cfg.DualAudioGroups, id) {
+		if cfg.ManagedGroups && cfg.ManagedDefaults.DualAudio || slices.Contains(cfg.DualAudioGroups, id) {
 			p.Voice = "both"
 		}
 	}

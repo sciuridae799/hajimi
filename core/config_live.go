@@ -105,6 +105,7 @@ func (c Config) liveFields(v Config) (Config, error) {
 	c.SoulRefreshTurns = v.SoulRefreshTurns
 	c.ShortBubbleGroups, c.DualAudioGroups = v.ShortBubbleGroups, v.DualAudioGroups
 	c.BanterGroups, c.BanterPromptPath = v.BanterGroups, v.BanterPromptPath
+	c.ManagedDefaults.Banter, c.ManagedDefaults.DualAudio = v.ManagedDefaults.Banter, v.ManagedDefaults.DualAudio
 	c.RouterEnabled = v.RouterEnabled
 	c.DebounceTextMS = v.DebounceTextMS
 	c.DebounceMediaMS = v.DebounceMediaMS
@@ -120,6 +121,7 @@ func (c Config) liveFields(v Config) (Config, error) {
 	v.OwnerQQ, v.FullAccessQQ = c.OwnerQQ, c.FullAccessQQ
 	v.AllowedUsers, v.AllowedGroups, v.IgnoredUsers = c.AllowedUsers, c.AllowedGroups, c.IgnoredUsers
 	v.MemberReadGroups = c.MemberReadGroups
+	v.ManagedDefaults.MemberRead = c.ManagedDefaults.MemberRead
 	v.JoinRules = c.JoinRules
 	v.Features.Approvals, v.Features.OwnerInvites = c.Features.Approvals, c.Features.OwnerInvites
 	if !reflect.DeepEqual(c, v) {

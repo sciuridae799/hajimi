@@ -49,7 +49,7 @@ func (p groupProfile) fold(cfg *Config) int {
 
 const profileHelp = "群设置 群号\n群设置 群号 人设 简明回答\n群设置 群号 短气泡 开\n群设置 群号 玩梗 开\n群设置 群号 模型 deepseek-flash\n群设置 群号 语音 转写\n群设置 群号 频率 200\n群设置 群号 上下文 15\n群设置 群号 折叠 200\n群设置 群号 插话 开\n群设置 群号 插话玩梗 关\n群设置 群号 插话模型 deepseek-flash\n群设置 群号 插话上下文 12\n群设置 群号 过期 10\n群设置 群号 插话冷却 60\n群设置 群号 插话字数 50\n群设置 群号 输入等待 5500\n群设置 群号 重置"
 
-// 仅由已鉴权的主人私聊调用。q.mu 和 m.mu 均已持有。
+// 仅由已鉴权的主人调用，群内仅可设置当前群。q.mu 和 m.mu 均已持有。
 func (q *QQ) editGroup(arg string) string {
 	cfg := q.cfg.Live()
 	raw, rest := splitWord(arg)

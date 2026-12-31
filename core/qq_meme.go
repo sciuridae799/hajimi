@@ -32,11 +32,11 @@ func (cfg *Config) memeAvailable(m Incoming) bool {
 }
 
 func (s *qqReadScope) canLookUpMeme() bool {
-	return s.msg.qq != nil && !privateSearchContent.MatchString(s.msg.Text) && s.msg.qq.cfg.Live().memeAvailable(s.msg)
+	return !s.noSearch && s.msg.qq != nil && !privateSearchContent.MatchString(s.msg.Text) && s.msg.qq.cfg.Live().memeAvailable(s.msg)
 }
 
 func (s *qqReadScope) lookUpMeme(action, query string) string {
-	if !s.canLookUpMeme() {
+	if !s.canLookUpMeme() || s.textOnly && action == "hot" {
 		return "工具或路径未授权"
 	}
 	m := s.msg
@@ -70,6 +70,15 @@ func (s *qqReadScope) lookUpMeme(action, query string) string {
 	out, err := m.qq.cfg.scope(ctx, dir, "memescope", args...)
 	if err != nil || out == "" || !s.canLookUpMeme() {
 		return unavailable
+	}
+	if s.textOnly && action == "detail" {
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			if strings.HasPrefix(l, "溯源视频：") {
+				lines[i] = ""
+			}
+		}
+		out = strings.Join(lines, "\n")
 	}
 	s.memeResults = clip(publicShareHistory(actionTag.ReplaceAllString(out, "")), 2400)
 	return s.memeResults

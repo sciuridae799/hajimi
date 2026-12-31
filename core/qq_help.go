@@ -66,7 +66,10 @@ func (q *QQ) help(msg Incoming, topic string) string {
 		}
 		point := ""
 		if cfg.Interactions.Mentions && len(cfg.OwnerQQ) == 1 {
-			point = "已开启的群内 @ 我说「帮我叫一下小王」或发 /a 点名 QQ号。可按群名片、昵称或排除你我后的唯一成员点名。一次一人，重名用号码。\n"
+			point = "已开启的群内 @ 我发 /a 点名 QQ号。可按群名片、昵称或排除你我后的唯一成员点名。一次一人，重名用号码。\n"
+			if !cfg.Interactions.OwnerCommandOnly {
+				point += "也可以在群内 @ 我直接说叫谁、戳谁。\n"
+			}
 		}
 		return header + point + `管理员私聊
 /a QQ 群、/a QQ 好友、/a QQ 用户 号码

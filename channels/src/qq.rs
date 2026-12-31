@@ -41,6 +41,7 @@ pub async fn query(kind: &str, raw: &str) -> Value {
         | "get_forward_msg"
         | "send_private_msg"
         | "send_group_msg"
+        | "group_poke"
         | "set_msg_emoji_like" => {
             match tokio::time::timeout(Duration::from_secs(9), bot.send_api_return(kind, params))
                 .await

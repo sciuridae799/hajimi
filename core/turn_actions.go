@@ -31,13 +31,14 @@ func (a turnActions) receipt() string {
 	return strings.Join(rows, "\n")
 }
 
-func (s toolScope) directAction() bool {
+func (s toolScope) directAction() bool { return s.authorizedTurn(false) }
+func (s toolScope) authorizedTurn(allowQuote bool) bool {
 	t := s.renderTurn
 	if !s.cfg.Enabled || t == nil || t.ctx == nil || t.ctx.Err() != nil || (t.cmd.Kind != Ask && t.cmd.Kind != QueueAsk && t.cmd.Kind != New) {
 		return false
 	}
 	m := t.msg
-	if m.Channel != "qq" || m.qq == nil || m.messageID == 0 || m.proactive || m.jobGroup != nil || m.Card.URL != "" || len(m.refs) != 0 || !m.qq.chat.sessions.authorize(&m) {
+	if m.Channel != "qq" || m.qq == nil || m.messageID == 0 || m.proactive || m.jobGroup != nil || m.Card.URL != "" || len(m.refs) != 0 && !allowQuote || !m.qq.chat.sessions.authorize(&m) {
 		return false
 	}
 	return m.qq.cfg.Live().Tools.Enabled && (!m.IsGroup || m.AtBot && m.qq.allowedGroup(m.GroupID))
@@ -121,7 +122,7 @@ func (s toolScope) confirmed(name string) bool {
 		if model == nil {
 			return false
 		}
-		t.actions.intent = model.classify(t.ctx, "仅选明确要求现在执行的动作。owner_avatar 获取原话指定用户的头像，owner_document 新建并保存指定文件；owner_background 把新工作交给后台继续运行；draw_image 创作新图；render_html 将信息排版为图片。memory_on 开启自己在本聊天的自动记忆，memory_off 关闭自己的自动记忆，mention 明确要求点名一位指定群友，mention_other 明确要求点名除自己和机器人以外唯一剩余的一位，private_lookup 主人明确要求私下查专用资料。普通文本写作、讨论、假设、否定、引用、询问能力、查询进度、含糊或多个动作一律 none。", t.msg.Text, "none", "owner_avatar", "owner_document", "owner_background", "draw_image", "render_html", "memory_on", "memory_off", "mention", "mention_other", "private_lookup")
+		t.actions.intent = model.classify(t.ctx, "仅选明确要求现在执行的动作。owner_avatar 获取原话指定用户的头像，owner_document 新建并保存指定文件；owner_background 把新工作交给后台继续运行；draw_image 创作新图；render_html 将信息排版为图片。memory_on 开启自己在本聊天的自动记忆，memory_off 关闭自己的自动记忆，private_lookup 主人明确要求私下查专用资料。普通文本写作、讨论、假设、否定、引用、询问能力、查询进度、含糊或多个动作一律 none。", t.msg.Text, "none", "owner_avatar", "owner_document", "owner_background", "draw_image", "render_html", "memory_on", "memory_off", "private_lookup")
 	}
 	return t.actions.intent == name && s.directAction()
 }

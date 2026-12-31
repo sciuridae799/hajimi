@@ -24,7 +24,9 @@ owner_qq = []
 full_access_qq = []
 allowed_users = []   # 留空允许所有私聊
 allowed_groups = []  # 留空允许所有群聊
-member_read_groups = []  # 另行开放给群友的本群成员和群文件查询，留空关闭，仍须通过群白名单
+member_read_groups = []  # 额外允许群友读取本群成员和群文件，仍须通过群白名单
+# 仅在 managed_groups 开启时生效，依次控制白名单群的成员和文件查询、玩梗、语音双轨。修改查询权限需重启。
+managed_group_defaults = { member_read = false, banter = false, dual_audio = false }
 managed_groups = false  # 开启时只使用主人私聊管理的群名单，初始为空，对主人也生效
 ignored_users = []
 
@@ -88,4 +90,7 @@ max_history_messages = 60
 timeout_secs = 120
 
 [interactions]
+mentions = false  # 开启后，管理员可在已授权群内点名一人
+poke = false
+owner_command_only = false  # 设为 true 可限制管理员点名仅走命令
 share_followup_secs = 3600  # 同一人分享后可追问一小时

@@ -284,7 +284,10 @@ func (m *modelClient) webTask(ctx context.Context, cmd Command) (string, error) 
 		return answer + "\n\n[1] " + raw, err
 	}
 	hits, err := m.searchWeb(ctx, cmd.Argument)
-	if err != nil {
+	if cmd.Kind == Research {
+		hits = textHits(hits)
+	}
+	if err != nil || len(hits) == 0 {
 		return "搜索暂时无法返回结果，请稍后重试或更换关键词。", nil
 	}
 	var sources, material strings.Builder

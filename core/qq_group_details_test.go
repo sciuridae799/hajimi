@@ -56,3 +56,42 @@ func TestQQGroupDetails(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestManagedGroupDefaults(t *testing.T) {
+	cfg := Config{StatePath: t.TempDir() + "/sessions.json", ChannelBackend: "qq_onebot", ManagedGroups: true, OwnerQQ: []int64{7}, Tools: ToolConfig{Enabled: true, OwnerOnly: true},
+		ManagedDefaults: ManagedGroupDefaults{MemberRead: true, Banter: true, DualAudio: true}}
+	sm, err := cfg.OpenSessionManager()
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := (&Chat{sessions: sm}).QQ(t.Context())
+	admin := func(text string) {
+		t.Helper()
+		if _, ok := q.adminCommand(Incoming{Channel: "qq", UserID: 7, Text: text}); !ok {
+			t.Fatal(text)
+		}
+	}
+	member := Incoming{qq: q, Channel: "qq", IsGroup: true, AtBot: true, GroupID: 42, UserID: 9}
+	if q.groupDirectoryMember(member) {
+		t.Fatal("未开启的群获得权限")
+	}
+	admin("开启群 42")
+	if !sm.authorize(&member) || !member.profile.Banter || member.profile.Voice != "both" || !q.memberCanRead(member, "成员") || !q.memberCanRead(member, "下载") || q.memberCanRead(member, "精华") || q.groupDirectoryOwner(member) {
+		t.Fatal("新群默认权限不符")
+	}
+	admin("群设置 42 玩梗 关")
+	admin("群设置 42 语音 转写")
+	if !sm.authorize(&member) || member.profile.Banter || member.profile.Voice != "transcript" {
+		t.Fatal("覆盖了单群设置")
+	}
+	admin("关闭群 42")
+	if sm.authorize(&member) || q.groupDirectoryMember(member) {
+		t.Fatal("关闭群后未收回权限")
+	}
+	q.cfg.ManagedGroups = false
+	q.cfg.AllowedGroups = []int64{42}
+	p := q.cfg.groupSettings(nil, 42)
+	if p.Banter || p.Voice != "" || q.groupDirectoryMember(member) {
+		t.Fatal("默认值影响未启用动态白名单的配置")
+	}
+}

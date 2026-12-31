@@ -162,6 +162,9 @@ func (q *QQ) Submit(e QQEvent) <-chan TaskResult {
 		return done
 	}
 	p.lookup, p.messageID, p.selfID, p.qq = p.Lookup, p.MessageID, p.SelfID, q
+	if q.confirmAction(p) {
+		return done
+	}
 	q.rememberName("user", p.UserID, p.Name)
 	aside := p.IsGroup && p.profile.active(cfg) && p.profile.frequency(cfg) > 0 && (cfg.ManagedGroups || slices.Contains(cfg.Proactive.Groups, p.GroupID))
 	keepContext := p.IsGroup && (p.profile.contextEnabled(cfg, p.GroupID) || aside && p.profile.peerProactive)

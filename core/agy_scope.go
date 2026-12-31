@@ -55,7 +55,7 @@ func (r *driverRequest) serveTools(ctx context.Context, tools toolScope) (func()
 		tools: tools, bin: bin, remaining: min(24, tools.cfg.MaxRounds*4), start: time.Now(),
 		media: driverRequest{work: r.work, images: append([]runtimeImage(nil), r.images...)},
 	}
-	b.effects = tools.canStartJob() || tools.documentName() != "" || tools.drawRequested() || tools.ownerAction() || tools.declared["qq_memory_setting"] || tools.declared["qq_private_lookup"] || tools.declared["qq_mention"]
+	b.effects = tools.canStartJob() || tools.documentName() != "" || tools.drawRequested() || tools.ownerAction() || tools.declared["owner_manage"] || tools.declared["qq_personal_memory"] || tools.declared["qq_memory_setting"] || tools.declared["qq_private_lookup"] || tools.declared["qq_mention"] || tools.declared["qq_quote_reaction"]
 	r.scope = b
 	r.env = append(r.env, "MON3TR_SCOPE="+bin)
 	var manifest []object

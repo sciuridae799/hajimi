@@ -18,6 +18,9 @@ type qqReadScope struct {
 	shared                  bool
 	publicPost              bool
 	privateRead             bool
+	textOnly                bool
+	newsSearch              bool
+	noSearch                bool
 	failedWeb               map[string]bool
 	ctx                     context.Context
 	msg                     Incoming
@@ -45,7 +48,7 @@ func (q *QQ) groupDirectoryOwner(m Incoming) bool {
 func (q *QQ) groupDirectoryMember(m Incoming) bool {
 	cfg := q.cfg.Live()
 	return cfg.Tools.Enabled && m.Channel == "qq" && m.IsGroup && !m.proactive && (m.AtBot || m.ReplyToBot) &&
-		slices.Contains(cfg.MemberReadGroups, m.GroupID) && q.allowedGroup(m.GroupID)
+		q.allowedGroup(m.GroupID) && (cfg.ManagedGroups && cfg.ManagedDefaults.MemberRead || slices.Contains(cfg.MemberReadGroups, m.GroupID))
 }
 
 func (q *QQ) memberCanRead(m Incoming, cmd string) bool {
@@ -242,12 +245,12 @@ func (s *qqReadScope) read(name string, raw json.RawMessage) string {
 	query := strings.TrimSpace(arg.Query)
 	switch name {
 	case "qq_research":
-		if !s.canSearchSite() || !siteKeywords(m, query) {
+		if !s.canResearch() || !siteKeywords(m, query) {
 			return "只查本轮发言中的公开短词。"
 		}
 		s.remaining--
 		text, e := s.client.webTask(s.ctx, Command{Research, query})
-		if e != nil || !s.canSearchSite() {
+		if e != nil || !s.canResearch() {
 			return "调研未完成。"
 		}
 		return clip(publicShareHistory(text), 6000)

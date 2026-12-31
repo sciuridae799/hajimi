@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var mentionNumber = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
@@ -13,7 +15,11 @@ var selectedMember = regexp.MustCompile(`^\[at:([1-9][0-9]{0,17})\]$`)
 
 // 只接受直接命令或经复核的单一目标，群号和成员身份由 QQ 事件确定。
 func (q *QQ) mentionMember(ctx context.Context, p *part, name string) string {
-	if !q.cfg.Interactions.Mentions || !p.IsGroup || !p.AtBot || p.proactive || !q.allowedGroup(p.GroupID) || len(q.cfg.OwnerQQ) != 1 || p.UserID != q.cfg.OwnerQQ[0] {
+	return q.memberAction(ctx, p, name, true, false)
+}
+
+func (q *QQ) memberAction(ctx context.Context, p *part, name string, at, poke bool) string {
+	if !at && !poke || at && !q.cfg.Interactions.Mentions || poke && !q.cfg.Interactions.Poke || !p.IsGroup || !p.AtBot || p.proactive || !q.allowedGroup(p.GroupID) || len(q.cfg.OwnerQQ) != 1 || p.UserID != q.cfg.OwnerQQ[0] {
 		return "仅管理员可在已开启的群里点名。"
 	}
 	const usage = "请指定一位群友的 QQ 号、昵称或群名片。"
@@ -48,7 +54,7 @@ func (q *QQ) mentionMember(ctx context.Context, p *part, name string) string {
 	if reason != "" {
 		return reason
 	}
-	if target == 0 || !q.chat.sessions.authorize(&Incoming{Channel: "qq", GroupID: p.GroupID, IsGroup: true, UserID: target}) {
+	if target == 0 || target == p.SelfID || !q.chat.sessions.authorize(&Incoming{Channel: "qq", GroupID: p.GroupID, IsGroup: true, UserID: target}) {
 		return "没找到可点名的群友。"
 	}
 	q.mu.Lock()
@@ -57,11 +63,34 @@ func (q *QQ) mentionMember(ctx context.Context, p *part, name string) string {
 	if recalled || ctx.Err() != nil || !q.allowedGroup(p.GroupID) || !q.chat.sessions.authorize(&p.Incoming) {
 		return ""
 	}
-	result, ok := requestAPI(ctx, p.Lookup, "send_group_msg", object{"group_id": p.GroupID, "message": []object{{"type": "at", "data": object{"qq": fmt.Sprint(target)}}}})
-	if !ok || number(field(dict(result), "message_id")) == 0 {
-		return "QQ 未确认点名结果。"
+	if at {
+		result, ok := requestAPI(ctx, p.Lookup, "send_group_msg", object{"group_id": p.GroupID, "message": []object{{"type": "at", "data": object{"qq": fmt.Sprint(target)}}}})
+		if !ok || number(field(dict(result), "message_id")) == 0 {
+			return "QQ 未确认点名结果。"
+		}
+	}
+	if poke {
+		if ctx.Err() != nil || !q.allowedGroup(p.GroupID) || !q.chat.sessions.authorize(&p.Incoming) || !q.chat.sessions.authorize(&Incoming{Channel: "qq", IsGroup: true, GroupID: p.GroupID, UserID: target}) {
+			return "戳一戳已取消。"
+		}
+		if _, ok := requestAPI(ctx, p.Lookup, "group_poke", object{"group_id": p.GroupID, "user_id": target}); !ok {
+			if at {
+				return "已经点名，QQ 未确认戳一戳。"
+			}
+			return "QQ 未确认戳一戳。"
+		}
 	}
 	return ""
+}
+
+// 只折叠名称中的空白和分隔符。纯数字仍须完整匹配 QQ 号。
+func memberLabel(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.In(r, unicode.Pd) || r == '_' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, s)
 }
 
 const unclearMember = "请说具体的群名片或 QQ 号。"
@@ -70,6 +99,8 @@ func matchOneMember(rows []any, p *part, name string, remaining bool) (int64, st
 	byNumber := mentionNumber.MatchString(name)
 	var foundMe, foundOwner bool
 	var target int64
+	best, ambiguous := 0, false
+	label := memberLabel(name)
 	for _, v := range rows {
 		row := dict(v)
 		id := number(field(row, "user_id"))
@@ -97,13 +128,33 @@ func matchOneMember(rows []any, p *part, name string, remaining bool) (int64, st
 		if id == p.SelfID {
 			continue
 		}
-		if byNumber && fmt.Sprint(id) != name || !byNumber && strings.TrimSpace(field(row, "card")) != name && strings.TrimSpace(field(row, "nickname")) != name {
-			continue
+		score := 0
+		if byNumber {
+			if fmt.Sprint(id) == name {
+				score = 3
+			}
+		} else if label != "" {
+			for _, key := range []string{"card", "nickname"} {
+				v := strings.TrimSpace(field(row, key))
+				switch {
+				case v == name:
+					score = 3
+				case memberLabel(v) == label:
+					score = max(score, 2)
+				case utf8.RuneCountInString(label) >= 2 && strings.Contains(memberLabel(v), label):
+					score = max(score, 1)
+				}
+			}
 		}
-		if target != 0 && target != id {
-			return 0, "有重名，请用 QQ 号。"
+		if score > best {
+			best, target, ambiguous = score, id, false
+		} else if score > 0 && score == best && target != id {
+			ambiguous = true
 		}
-		target = id
+
+	}
+	if ambiguous {
+		return 0, "匹配到多位群友，请给完整群名片或 QQ 号。"
 	}
 	if remaining && (!foundMe || !foundOwner || target == 0) {
 		return 0, unclearMember
